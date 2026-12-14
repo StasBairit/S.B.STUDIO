@@ -6,8 +6,12 @@ on:
       tag:
         description: "Выпуск (тег)"
         default: "v1.0.0"
+      build_run:
+        description: "Номер запуска сборки Build, из которого брать установщики для Mac"
+        required: true
 permissions:
   contents: write
+  actions: read
 jobs:
   dmg:
     runs-on: macos-15
@@ -19,7 +23,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p stage
-          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p "*.pkg" -D stage
+          VER="${{ inputs.tag }}"; VER="${VER#v}"
+          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n kul-pdf-studio-macos-15 -D dl-arm
+          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n kul-pdf-studio-macos-15-intel -D dl-intel
+          cp dl-arm/*-arm64.pkg dl-intel/*-x86_64.pkg stage/
           ls -la stage
       - name: Общий установщик для любых Mac (сам выбирает Intel или Apple Silicon)
         run: |
