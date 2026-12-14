@@ -246,7 +246,8 @@ def main(on_start=None):
                                    background_color="#1e1e1e", text_select=True, hidden=SELFTEST)
     window.events.closing += on_closing
     gui = "qt" if sys.platform.startswith("linux") else None
-    icon = Path(server.BASE) / "assets" / "icon.png"
+    # Windows берёт значок из самого .exe и принимает только .ico; macOS — из .app
+    icon = Path(server.BASE) / "assets" / ("icon.ico" if sys.platform.startswith("win") else "icon.png")
     try:
         webview.start(on_start, gui=gui, private_mode=False, storage_path=str(DATA / "webview"),
                       icon=str(icon) if icon.exists() else None)
