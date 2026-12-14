@@ -1,0 +1,38 @@
+# Образ диска для macOS (.dmg) с обоими установщиками из выпуска
+name: DMG
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Выпуск (тег)"
+        default: "v1.0.0"
+permissions:
+  contents: write
+jobs:
+  dmg:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Скачать установщики из выпуска
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p stage
+          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p "*.pkg" -D stage
+          ls -la stage
+      - name: Собрать .dmg
+        run: |
+          VER="${{ inputs.tag }}"; VER="${VER#v}"
+          cp packaging/macos/ПРОЧТИТЕ.txt stage/
+          hdiutil create -volname "Kul.PDF.STUDIO $VER" -srcfolder stage -fs HFS+ -format UDZO -ov "KulPDFStudio-$VER-macOS.dmg"
+          hdiutil verify "KulPDFStudio-$VER-macOS.dmg"
+          # проверка: образ открывается, установщики внутри целые
+          hdiutil attach -nobrowse -mountpoint /tmp/kulmnt "KulPDFStudio-$VER-macOS.dmg"
+          ls -la /tmp/kulmnt
+          for p in /tmp/kulmnt/*.pkg; do pkgutil --check-signature "$p" || true; pkgutil --payload-files "$p" | grep -c KulPDFStudio; done
+          hdiutil detach /tmp/kulmnt
+      - name: Добавить в выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" KulPDFStudio-*-macOS.dmg --repo "$GITHUB_REPOSITORY" --clobber
