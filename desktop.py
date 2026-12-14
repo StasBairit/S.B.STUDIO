@@ -70,6 +70,12 @@ if SELFTEST and (sys.stdout is None or not hasattr(sys.stdout, "write")):
         if ctypes.windll.kernel32.AttachConsole(-1):  # ATTACH_PARENT_PROCESS
             out = open("CONOUT$", "w", encoding="utf-8", errors="replace")
     sys.stdout = sys.stderr = out or open(DATA / "selftest.txt", "w", encoding="utf-8")
+# консоль Windows по умолчанию не в UTF-8 — русский текст не должен ронять программу
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 if SELFTEST and sys.platform.startswith("linux"):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
