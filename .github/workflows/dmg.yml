@@ -21,18 +21,54 @@ jobs:
           mkdir -p stage
           gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p "*.pkg" -D stage
           ls -la stage
+      - name: Общий установщик для любых Mac (сам выбирает Intel или Apple Silicon)
+        run: |
+          VER="${{ inputs.tag }}"; VER="${VER#v}"
+          mkdir -p comp
+          # из каждого установщика берём компонент и даём свой идентификатор
+          for a in arm64 x86_64; do
+            pkgutil --expand "stage/KulPDFStudio-$VER-$a.pkg" "x-$a"
+            pkgutil --flatten "x-$a" "comp/kul-$a.pkg"
+          done
+          cat > dist.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <installer-gui-script minSpecVersion="2">
+            <title>Kul.PDF.STUDIO $VER</title>
+            <options customize="never" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+            <domains enable_localSystem="true"/>
+            <script>
+              function isArm() { return system.sysctl('hw.optional.arm64') == 1; }
+            </script>
+            <choices-outline>
+              <line choice="arm"/>
+              <line choice="intel"/>
+            </choices-outline>
+            <choice id="arm" visible="false" selected="isArm()" enabled="isArm()" title="Apple Silicon">
+              <pkg-ref id="app.kulpdfstudio.editor.arm64"/>
+            </choice>
+            <choice id="intel" visible="false" selected="!isArm()" enabled="!isArm()" title="Intel">
+              <pkg-ref id="app.kulpdfstudio.editor.x86_64"/>
+            </choice>
+            <pkg-ref id="app.kulpdfstudio.editor.arm64" version="$VER" onConclusion="none">kul-arm64.pkg</pkg-ref>
+            <pkg-ref id="app.kulpdfstudio.editor.x86_64" version="$VER" onConclusion="none">kul-x86_64.pkg</pkg-ref>
+          </installer-gui-script>
+          XML
+          sed -i '' 's/^          //' dist.xml
+          productbuild --distribution dist.xml --package-path comp "KulPDFStudio-$VER-macOS.pkg"
+          # проверка на этом Mac (Apple Silicon): ставится нужная версия
+          sudo installer -pkg "KulPDFStudio-$VER-macOS.pkg" -target / -verbose
+          file "/Applications/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio" | tee arch.txt
+          grep -q arm64 arch.txt
+          "/Applications/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio" --selftest
       - name: Собрать .dmg
         run: |
           VER="${{ inputs.tag }}"; VER="${VER#v}"
-          cp packaging/macos/ПРОЧТИТЕ.txt stage/
-          hdiutil create -volname "Kul.PDF.STUDIO $VER" -srcfolder stage -fs HFS+ -format UDZO -ov "KulPDFStudio-$VER-macOS.dmg"
+          rm -rf dmg && mkdir dmg
+          cp "KulPDFStudio-$VER-macOS.pkg" "dmg/Установить Kul.PDF.STUDIO.pkg"
+          cp packaging/macos/ПРОЧТИТЕ.txt dmg/
+          hdiutil create -volname "Kul.PDF.STUDIO $VER" -srcfolder dmg -fs HFS+ -format UDZO -ov "KulPDFStudio-$VER-macOS.dmg"
           hdiutil verify "KulPDFStudio-$VER-macOS.dmg"
-          # проверка: образ открывается, установщики внутри целые
-          hdiutil attach -nobrowse -mountpoint /tmp/kulmnt "KulPDFStudio-$VER-macOS.dmg"
-          ls -la /tmp/kulmnt
-          for p in /tmp/kulmnt/*.pkg; do pkgutil --check-signature "$p" || true; pkgutil --payload-files "$p" | grep -c KulPDFStudio; done
-          hdiutil detach /tmp/kulmnt
       - name: Добавить в выпуск
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.tag }}" KulPDFStudio-*-macOS.dmg --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "${{ inputs.tag }}" KulPDFStudio-*-macOS.dmg KulPDFStudio-*-macOS.pkg --repo "$GITHUB_REPOSITORY" --clobber
