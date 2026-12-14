@@ -12,14 +12,26 @@ VERSION="${VERSION:-1.0.0}"; VERSION="${VERSION#v}"
 .venv/bin/pip install -q -r requirements-desktop.txt
 
 echo "== Tesseract с библиотеками внутрь приложения"
-brew list tesseract >/dev/null 2>&1 || brew install tesseract dylibbundler
+# TESS_PREFIX — готовый Tesseract (например, из conda-forge для Intel); иначе Homebrew
+if [ -z "${TESS_PREFIX:-}" ]; then
+  brew list tesseract >/dev/null 2>&1 || brew install tesseract
+  TESS_PREFIX="$(brew --prefix tesseract)"
+  TD="$(brew --prefix)/share/tessdata"
+else
+  TD="$TESS_PREFIX/share/tessdata"
+fi
+command -v dylibbundler >/dev/null || brew install dylibbundler
 rm -rf build/tesseract && mkdir -p build/tesseract/lib build/tesseract/tessdata
-cp "$(brew --prefix tesseract)/bin/tesseract" build/tesseract/
-dylibbundler -od -b -x build/tesseract/tesseract -d build/tesseract/lib -p @executable_path/lib/ >/dev/null
-TD="$(brew --prefix)/share/tessdata"
-cp "$TD"/{eng,osd}.traineddata build/tesseract/tessdata/
+cp "$TESS_PREFIX/bin/tesseract" build/tesseract/
+chmod u+w build/tesseract/tesseract
+dylibbundler -od -b -x build/tesseract/tesseract -d build/tesseract/lib -p @executable_path/lib/ \
+  -s "$TESS_PREFIX/lib" ${TESS_PREFIX:+-s "$(dirname "$TESS_PREFIX")/lib"} >/dev/null
+for f in build/tesseract/tesseract build/tesseract/lib/*.dylib; do codesign --force -s - "$f" 2>/dev/null || true; done
+cp "$TD"/eng.traineddata build/tesseract/tessdata/
+[ -f "$TD/osd.traineddata" ] && cp "$TD/osd.traineddata" build/tesseract/tessdata/ || true
 if [ -f "$TD/rus.traineddata" ]; then cp "$TD/rus.traineddata" build/tesseract/tessdata/
 else curl -fsSL -o build/tesseract/tessdata/rus.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata; fi
+build/tesseract/tesseract --list-langs
 
 echo "== Иконка .icns"
 mkdir -p build/icon.iconset

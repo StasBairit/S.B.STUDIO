@@ -59,7 +59,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15]   # Apple Silicon (M1–M4)
+        include:
+          - os: macos-15          # Apple Silicon (M1–M4): Tesseract из Homebrew
+            conda: false
+          - os: macos-15-intel    # Intel: готовый Tesseract из conda-forge (Homebrew собирает его часами)
+            conda: true
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -67,7 +71,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: brew install tesseract dylibbundler
+      - name: Tesseract из conda-forge (Intel)
+        if: ${{ matrix.conda }}
+        uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: ocr
+          create-args: tesseract
+          init-shell: bash
+      - name: Путь к Tesseract (Intel)
+        if: ${{ matrix.conda }}
+        run: echo "TESS_PREFIX=$MAMBA_ROOT_PREFIX/envs/ocr" >> "$GITHUB_ENV"
+      - run: brew install dylibbundler
       - run: packaging/macos/build.sh
         env:
           VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}"
