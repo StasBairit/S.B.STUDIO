@@ -4,11 +4,16 @@
 name: Build
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Собрать только: all / linux / windows / macos"
+        default: all
   push:
     tags: ["v*"]
 
 jobs:
   linux-test:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'linux' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -22,6 +27,7 @@ jobs:
         run: env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen .venv/bin/python tests/desktop_selftest.py
 
   windows:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'windows' }}
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
@@ -46,10 +52,11 @@ jobs:
           exit $p.ExitCode
 
   macos:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'macos' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15-intel]   # Apple Silicon и Intel
+        os: [macos-15, macos-15-intel]   # Apple Silicon и Intel
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
