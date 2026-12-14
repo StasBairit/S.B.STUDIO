@@ -5,6 +5,7 @@
 import base64
 import copy
 import io
+import logging
 import os
 import re
 import shutil
@@ -388,33 +389,44 @@ def ocr_page(page):
     return ocr_finish(*ocr_start(page))
 
 
+def _tess_input(png):
+    """Картинка для Tesseract во временном файле: чтение из stdin есть не во всех сборках (macOS)."""
+    fd, path = tempfile.mkstemp(suffix=".png", prefix="kulpdf-ocr-")
+    with os.fdopen(fd, "wb") as f:
+        f.write(png)
+    return path
+
+
 def ocr_start(page, threads=None):
     """Запустить Tesseract (рус+англ и англ) в фоне; результат забирает ocr_finish."""
     pix = page.get_pixmap(dpi=OCR_DPI, alpha=False, ocr=True)
-    png = pix.tobytes("png")
+    src = _tess_input(pix.tobytes("png"))
     env = _tess_env(TESSERACT)
     if threads:
         env["OMP_THREAD_LIMIT"] = str(threads)
     procs = []
     for lang in (OCR_LANG, "eng"):
-        p = subprocess.Popen([TESSERACT, "stdin", "stdout", "-l", lang, "--psm", "3", "tsv"],
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, **NO_WINDOW)
+        p = subprocess.Popen([TESSERACT, src, "stdout", "-l", lang, "--psm", "3", "tsv"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, **NO_WINDOW)
+        p._kul_src = src
         procs.append(p)
-    # картинку пишем в фоне, чтобы большие PNG не заблокировали канал
-    import threading
-    feeders = [threading.Thread(target=lambda p=p: (p.stdin.write(png), p.stdin.close()), daemon=True) for p in procs]
-    for f in feeders:
-        f.start()
     return pix, procs
 
 
 def ocr_finish(pix, procs):
-    outs = [(p.stdout.read(), p.stderr.read()) for p in procs]
-    for p in procs:
-        p.wait(timeout=180)
+    try:
+        outs = [p.communicate(timeout=180) for p in procs]
+    finally:
+        for p in procs:
+            try:
+                os.remove(p._kul_src)
+            except OSError:
+                pass
     if procs[0].returncode != 0:
         raise RuntimeError("Tesseract: " + outs[0][1].decode(errors="ignore")[:300])
     main = _tsv_words(outs[0][0])
+    if not main and outs[0][1].strip():
+        logging.warning("Tesseract ничего не нашёл: %s", outs[0][1].decode(errors="ignore")[:500])
     eng = _tsv_words(outs[1][0]) if procs[1].returncode == 0 else []
 
     def match(w):
@@ -1304,8 +1316,12 @@ def ocr_cell(page, bbox, numeric=False):
     env = _tess_env(TESSERACT)
 
     def run(lang, psm, extra=()):
-        r = subprocess.run([TESSERACT, "stdin", "stdout", "-l", lang, "--psm", str(psm), *extra, "tsv"], input=png,
-                           capture_output=True, env=env, timeout=60, **NO_WINDOW)
+        src = _tess_input(png)
+        try:
+            r = subprocess.run([TESSERACT, src, "stdout", "-l", lang, "--psm", str(psm), *extra, "tsv"],
+                               stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=60, **NO_WINDOW)
+        finally:
+            os.remove(src)
         words, confs = [], []
         for row in r.stdout.decode("utf-8", "ignore").splitlines()[1:]:
             f = row.split("\t")

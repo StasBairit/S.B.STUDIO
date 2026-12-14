@@ -138,7 +138,19 @@ def run(window, tmp, src, scan):
             js("fetch(`/api/${state.doc.id}/words/0`).then(r=>r.json()).then(v=>window.__w=v)")
             w = wait_for("window.__w", 90) or {}
             text = " ".join(i.get("text", "") for i in w.get("items", []))
-            check("распознан текст скана", "Договор" in text and "360" in text, text[:80] or str(w)[:300])
+            ok = "Договор" in text and "360" in text
+            diag = ""
+            if not ok:
+                try:
+                    import subprocess as sp
+                    d = pymupdf.open(scan)
+                    src = server._tess_input(d[0].get_pixmap(dpi=300, ocr=True).tobytes("png"))
+                    r = sp.run([server.TESSERACT, src, "stdout", "-l", server.OCR_LANG, "--psm", "3"],
+                               capture_output=True, env=server._tess_env(server.TESSERACT), timeout=120)
+                    diag = f"rc={r.returncode} out={r.stdout[:120]!r} err={r.stderr[-400:]!r}"
+                except Exception as e:
+                    diag = repr(e)
+            check("распознан текст скана", ok, text[:80] or (str(w)[:200] + " " + diag))
 
         # восстановление после сбоя: подкладываем черновик «упавшего» запуска
         fake = tmp / "crash"
