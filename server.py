@@ -406,7 +406,7 @@ def ocr_start(page, threads=None):
         env["OMP_THREAD_LIMIT"] = str(threads)
     procs = []
     for lang in (OCR_LANG, "eng"):
-        p = subprocess.Popen([TESSERACT, src, "stdout", "-l", lang, "--psm", "3", "tsv"],
+        p = subprocess.Popen([TESSERACT, src, "stdout", "-l", lang, "--psm", "3", "-c", "tessedit_create_tsv=1"],
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, **NO_WINDOW)
         p._kul_src = src
         procs.append(p)
@@ -1318,7 +1318,7 @@ def ocr_cell(page, bbox, numeric=False):
     def run(lang, psm, extra=()):
         src = _tess_input(png)
         try:
-            r = subprocess.run([TESSERACT, src, "stdout", "-l", lang, "--psm", str(psm), *extra, "tsv"],
+            r = subprocess.run([TESSERACT, src, "stdout", "-l", lang, "--psm", str(psm), *extra, "-c", "tessedit_create_tsv=1"],
                                stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=60, **NO_WINDOW)
         finally:
             os.remove(src)
