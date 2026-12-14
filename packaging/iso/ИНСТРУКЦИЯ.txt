@@ -1,0 +1,78 @@
+Kul.PDF.STUDIO 1.0.0 — установочный диск
+====================================
+
+Редактор PDF: просмотр, правка текста (в том числе сканов), комментарии, подписи и штампы,
+формы, страницы (поворот, удаление, вставка, разделение, объединение), распознавание текста,
+экспорт в Word/TXT/PNG, защита паролем, сжатие, скрытие данных. Работает без интернета,
+документы никуда не отправляются.
+
+
+СОСТАВ ДИСКА
+------------
+  linux/      пакеты для Linux (.deb; .rpm — если есть; архив .tar.xz)
+  windows/    установщик для Windows 10/11 (KulPDFStudio-1.0.0-Setup.exe) — см. «Windows» ниже *
+  macos/      установщик для macOS 12+ (KulPDFStudio-1.0.0.pkg) — см. «macOS» ниже *
+  source/     исходный код и сценарии сборки для всех систем
+
+  * В этой версии диска установщиков Windows и macOS ещё нет: они собираются на самих
+    Windows и macOS (см. source/packaging). Когда будут собраны, диск пересобирается.
+  install-linux.sh   установка на Linux одной командой
+  ИНСТРУКЦИЯ.txt     этот файл
+
+
+LINUX
+-----
+Поддерживаются системы с glibc 2.34 и новее: Ubuntu 22.04+, Debian 12+, Astra Linux 1.8,
+РЕД ОС 8, ALT p11, Rocky/RHEL 9+, Fedora 36+. Нужна 64-битная система (x86_64).
+
+  Установка:           sudo sh /media/…/install-linux.sh
+  Или вручную:         sudo apt install ./linux/kul-pdf-studio_1.0.0_amd64.deb
+  Удаление:            sudo apt remove kul-pdf-studio
+  Запуск:              меню приложений → «Kul.PDF.STUDIO», или команда  kul-pdf-studio  файл.pdf
+
+Менеджер пакетов сам поставит нужное: распознавание текста (tesseract-ocr с русским языком)
+и системные библиотеки. Для этого на компьютере должен быть доступен репозиторий
+дистрибутива (или локальное зеркало). LibreOffice ставится по желанию — он нужен только
+для «Преобразовать → Office в PDF».
+
+
+WINDOWS 10/11 (64-бит)
+----------------------
+  Обычная установка:   запустить KulPDFStudio-1.0.0-Setup.exe
+  Тихая установка (GPO, SCCM, Intune, образ):
+      KulPDFStudio-1.0.0-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+  Сделать программой по умолчанию для PDF:  добавить  /TASKS="assoc"
+  Удаление:  "C:\Program Files\Kul.PDF.STUDIO\unins000.exe" /VERYSILENT
+
+Нужен Microsoft Edge WebView2 Runtime — он уже есть в Windows 11 и в обновлённой Windows 10.
+Если его нет, программа сообщит об этом при запуске. Распознавание текста встроено.
+
+
+macOS 12 и новее (Apple Silicon и Intel)
+----------------------------------------
+  Установка:           открыть KulPDFStudio-1.0.0.pkg, или
+                       sudo installer -pkg KulPDFStudio-1.0.0.pkg -target /
+  Массово:             загрузить .pkg в Jamf / Kandji / Intune как пакет.
+Программа ставится в «Программы». Распознавание текста встроено.
+
+
+ПРОВЕРКА ПОСЛЕ УСТАНОВКИ
+------------------------
+Программа умеет проверять сама себя (без показа окна, ваши файлы не трогает):
+  Linux:    /opt/kul-pdf-studio/KulPDFStudio --selftest
+  Windows:  "C:\Program Files\Kul.PDF.STUDIO\KulPDFStudio.exe" --selftest
+  macOS:    "/Applications/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio" --selftest
+В конце будет «ГОТОВО: все проверки пройдены» (код выхода 0) или список ошибок.
+Удобно запускать после развёртывания образа.
+
+
+ЕСЛИ ЧТО-ТО ПОШЛО НЕ ТАК
+-------------------------
+* Программа закрылась аварийно или выключили свет — при следующем запуске она предложит
+  восстановить несохранённый документ (черновик сохраняется раз в минуту).
+* Журнал ошибок: меню «Справка → Папка журнала ошибок», или
+    Windows:  %LOCALAPPDATA%\KulPDFStudio\logs\kul-pdf-studio.log
+    macOS:    ~/Library/Application Support/KulPDFStudio/logs/kul-pdf-studio.log
+    Linux:    ~/.local/share/KulPDFStudio/logs/kul-pdf-studio.log
+  Этот файл нужно прислать в поддержку.
+* Если окно не открывается, программа покажет сообщение с причиной и путём к журналу.

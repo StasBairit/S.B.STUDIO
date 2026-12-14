@@ -1,0 +1,12 @@
+# окружения и результаты сборки
+.venv/
+.venv-build/
+build/
+dist/
+release/
+__pycache__/
+*.pyc
+assets/icon.icns
+# локальные проверки на реальных документах — в открытый код не попадают
+tests/api_full.py
+tests/api_new.py

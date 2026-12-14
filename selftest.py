@@ -1,0 +1,186 @@
+"""Самопроверка установленной программы: KulPDFStudio --selftest
+
+Работает без показа окна. Системные окна «Открыть/Сохранить» подменяются — возвращают заранее
+заданные пути во временной папке. Печать не запускает внешнюю программу. Пользовательские файлы
+не трогаются. Результат — в консоли и в журнале; код выхода 0 = всё в порядке.
+"""
+import logging
+import shutil
+import sys
+import tempfile
+import time
+import html
+import zipfile
+from pathlib import Path
+
+import pdfcore as pymupdf
+
+import desktop
+import server
+
+results = []
+
+
+def check(name, ok, extra=""):
+    results.append((name, bool(ok)))
+    line = ("OK   " if ok else "FAIL ") + name + (f"  [{extra}]" if extra not in ("", None) else "")
+    print(line, flush=True)
+    (logging.info if ok else logging.error)("selftest: %s", line)
+
+
+def make_files(tmp):
+    font = str(server.BASE / "fonts" / "LiberationSerif-Regular.ttf")
+    src = tmp / "исходный договор.pdf"
+    d = pymupdf.open()
+    for k in range(2):
+        p = d.new_page()
+        p.insert_font(fontname="F", fontfile=font)
+        p.insert_text((72, 100), f"Договор поставки № {k + 1}", fontsize=16, fontname="F")
+    d.save(src)
+    # «скан»: та же страница, но картинкой
+    scan = tmp / "скан.pdf"
+    t = pymupdf.open()
+    tp = t.new_page()
+    tp.insert_font(fontname="F", fontfile=font)
+    tp.insert_text((72, 120), "Договор поставки 360 SFF", fontsize=20, fontname="F")
+    s = pymupdf.open()
+    sp = s.new_page()
+    sp.insert_image(sp.rect, stream=tp.get_pixmap(dpi=200).tobytes("png"))
+    s.save(scan)
+    return src, scan
+
+
+def run(window, tmp, src, scan):
+    plan = {"open": [str(src), str(scan)], "save": [str(tmp / "копия.pdf"), str(tmp / "экспорт.docx"), str(tmp / "экспорт.xlsx"),
+                                                str(tmp / "экспорт.pptx")]}
+    calls = []
+    desktop.Api.open_dialog = lambda self: (calls.append("open"), plan["open"].pop(0))[1]
+    desktop.Api.save_dialog = lambda self, name, t: (calls.append("save"), plan["save"].pop(0))[1]
+    real_popen = server.subprocess.Popen
+    real_startfile = getattr(server.os, "startfile", None)
+
+    def js(code, wait=0.0):
+        r = window.evaluate_js(code)
+        if wait:
+            time.sleep(wait)
+        return r
+
+    def wait_for(code, timeout=20):
+        end = time.time() + timeout
+        while time.time() < end:
+            v = js(code)
+            if v:
+                return v
+            time.sleep(0.3)
+        return js(code)
+
+    try:
+        window.events.loaded.wait(60)
+        wait_for("Boolean(window.pywebview && window.pywebview.api && window.pywebview.api.open_dialog)", 30)
+        check("окно и мост к программе", js("Boolean(window.pywebview && window.pywebview.api)"))
+        js("fetch('/api/env').then(r=>r.json()).then(v=>window.__env=v)")
+        env = wait_for("window.__env") or {}
+        check("распознавание текста (Tesseract)", env.get("ocr"), env.get("ocrLang"))
+        check("Office → PDF (LibreOffice, необязательно)", True, "есть" if env.get("office") else "не установлен")
+
+        js("openDialog()")
+        check("Открыть файл", wait_for(f"state.doc && state.doc.name === {src.name!r}"), js("state.doc && state.doc.name"))
+        check("отрисовка страницы", wait_for("document.querySelectorAll('.page img, .page canvas').length > 0"))
+        js("api(`/api/${state.doc.id}/annot`, {json:{page:0,type:'rect',bbox:[300,300,400,350]}}).then(apply)")
+        check("правка отмечена как несохранённая", wait_for("state.dirty === true") and desktop.DIRTY["v"])
+
+        js("fetch('/api/autosave',{method:'POST'}).then(r=>r.json()).then(v=>window.__as=v)")
+        wait_for("window.__as")
+        drafts = list(server.REC_DIR.glob("*.pdf")) if server.REC_DIR else []
+        check("автосохранение черновика", len(drafts) == 1)
+
+        before = src.stat().st_mtime_ns
+        js("save()")
+        wait_for("state.dirty === false")
+        check("Сохранить в тот же файл", src.stat().st_mtime_ns != before and len(list(pymupdf.open(src)[0].annots())) == 1)
+        check("черновик удалён после сохранения", not list(server.REC_DIR.glob("*.pdf")))
+
+        js("saveAs()")
+        check("Сохранить как", wait_for("state.doc.name === 'копия.pdf'") and (tmp / "копия.pdf").exists())
+        for fmt, label, part in (("docx", "Word", "word/document.xml"), ("xlsx", "Excel", "xl/worksheets/sheet1.xml"),
+                                 ("pptx", "PowerPoint", "ppt/slides/slide1.xml")):
+            js(f"exportOffice('{fmt}')")
+            dx = tmp / f"экспорт.{fmt}"
+            end = time.time() + 60
+            while time.time() < end and not dx.exists():
+                time.sleep(0.5)
+            time.sleep(0.5)
+            ok = False
+            try:
+                ok = zipfile.is_zipfile(dx) and "Договор" in html.unescape(zipfile.ZipFile(dx).read(part).decode())
+            except Exception:
+                pass
+            check(f"Экспорт в {label}", ok)
+
+        class FakePopen:
+            def __init__(self, args, *a, **k):
+                calls.append("print")
+        server.subprocess.Popen = FakePopen
+        if real_startfile:
+            server.os.startfile = lambda p: calls.append("print")
+        js("printDoc()")
+        end = time.time() + 15
+        while time.time() < end and "print" not in calls:
+            time.sleep(0.3)
+        check("Печать", "print" in calls)
+        server.subprocess.Popen = real_popen
+        if real_startfile:
+            server.os.startfile = real_startfile
+
+        js("openDialog()")
+        check("Открыть скан", wait_for(f"state.doc && state.doc.name === {scan.name!r}"))
+        if env.get("ocr"):
+            js("fetch(`/api/${state.doc.id}/words/0`).then(r=>r.json()).then(v=>window.__w=v)")
+            w = wait_for("window.__w", 90) or {}
+            text = " ".join(i.get("text", "") for i in w.get("items", []))
+            check("распознан текст скана", "Договор" in text and "360" in text, text[:80])
+
+        # восстановление после сбоя: подкладываем черновик «упавшего» запуска
+        fake = tmp / "crash"
+        fake.mkdir()
+        shutil.copy(src, fake / "x.pdf")
+        server.RECOVERED[:] = [{"key": "crash/x", "name": "договор после сбоя.pdf", "path": None,
+                                "time": time.time(), "file": fake / "x.pdf"}]
+        js("api('/api/recover', {json:{key:'crash/x'}}).then(loadDoc).then(()=>setDirty(true))")
+        check("восстановление черновика", wait_for("state.doc && state.doc.name === 'договор после сбоя.pdf'")
+              and not (fake / "x.pdf").exists())
+
+        asked = []
+        window.create_confirmation_dialog = lambda title, msg: (asked.append(msg), False)[1]
+        check("закрытие с изменениями спрашивает", desktop.on_closing() is False and asked)
+
+        import urllib.error
+        import urllib.request
+        port = int(js("location.port"))
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/api/env", timeout=5)
+            check("чужие запросы без ключа отклоняются", False)
+        except urllib.error.HTTPError as e:
+            check("чужие запросы без ключа отклоняются", e.code == 403, e.code)
+        errs = js("JSON.stringify(window.__errs || [])")
+        check("нет ошибок в интерфейсе", errs in ("[]", None), errs)
+    except Exception as e:  # noqa
+        logging.exception("selftest")
+        check("исключение в самопроверке", False, repr(e))
+    finally:
+        desktop.DIRTY["v"] = False
+        window.destroy()
+
+
+def run_all():
+    tmp = Path(tempfile.mkdtemp(prefix="kul-pdf-studio-selftest-"))
+    print(f"Kul.PDF.STUDIO {server.VERSION} — самопроверка", flush=True)
+    try:
+        src, scan = make_files(tmp)
+        desktop.main(on_start=lambda: run(desktop.window, tmp, src, scan))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    fails = [n for n, ok in results if not ok]
+    print(("ГОТОВО: все проверки пройдены" if results and not fails else f"ОШИБКИ: {fails}"), flush=True)
+    print(f"Журнал: {desktop.LOG_FILE}", flush=True)
+    return 1 if fails or not results else 0

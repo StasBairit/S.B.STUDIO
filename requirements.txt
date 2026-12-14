@@ -1,0 +1,10 @@
+# Редактор (запуск в браузере): только свободные библиотеки, без AGPL
+pypdfium2
+pikepdf
+flask
+fonttools
+pillow
+numpy
+python-docx
+openpyxl
+python-pptx

@@ -1,0 +1,64 @@
+# Сборка установщиков Kul.PDF.STUDIO для Windows и macOS + проверка на Linux.
+# Запуск: вручную (Actions → Build → Run workflow) или по тегу v1.2.3.
+# Пакет для Linux собирается локально (packaging/linux/build.sh) — там нужна сборка на старом glibc.
+name: Build
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  linux-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-rus libxcb-cursor0 libegl1 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libnss3 libasound2t64
+      - run: python -m venv .venv && .venv/bin/pip install -q -r requirements-desktop.txt
+      - name: Самопроверка
+        run: env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen .venv/bin/python tests/desktop_selftest.py
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: choco install innosetup -y --no-progress
+      - run: powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
+        env: { VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: kul-pdf-studio-windows, path: release/* }
+      - name: Самопроверка собранной программы
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\KulPDFStudio\KulPDFStudio.exe" -ArgumentList "--selftest" -Wait -PassThru -NoNewWindow
+          $f = Join-Path $env:LOCALAPPDATA "KulPDFStudio\selftest.txt"
+          if (Test-Path $f) { Get-Content $f }
+          exit $p.ExitCode
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-14, macos-15-intel] }   # Apple Silicon и Intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: brew install tesseract tesseract-lang dylibbundler
+      - run: packaging/macos/build.sh
+        env:
+          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}"
+          SIGN_ID: ${{ secrets.MAC_SIGN_ID }}
+          PKG_SIGN_ID: ${{ secrets.MAC_PKG_SIGN_ID }}
+      - name: Имя файла по архитектуре
+        run: cd release && for f in *.pkg; do mv "$f" "${f%.pkg}-$(uname -m).pkg"; done
+      - uses: actions/upload-artifact@v4
+        with: { name: kul-pdf-studio-${{ matrix.os }}, path: release/* }
+      - name: Самопроверка собранной программы
+        run: '"dist/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio" --selftest'

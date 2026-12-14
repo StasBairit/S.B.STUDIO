@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kul.PDF.STUDIO</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231b7fe6'/><text x='16' y='21' font-size='12' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>PDF</text></svg>">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav id="menubar">
+  <div class="menu"><span>Файл</span>
+    <div class="drop">
+      <button data-act="open">Открыть…<kbd>Ctrl+O</kbd></button>
+      <button data-act="save" data-need-doc>Сохранить<kbd>Ctrl+S</kbd></button>
+      <button data-act="saveAs" data-need-doc>Сохранить как…<kbd>Ctrl+Shift+S</kbd></button>
+      <hr>
+      <button data-act="print" data-need-doc>Печать…<kbd>Ctrl+P</kbd></button>
+      <hr>
+      <button data-tool="images">Создать PDF из картинок…</button>
+      <button data-tool="merge" data-need-doc>Объединение PDF…</button>
+      <button data-tool="docx" data-need-doc>Экспорт в Word (DOCX)…</button>
+      <button data-tool="xlsx" data-need-doc>Экспорт в Excel (XLSX)…</button>
+      <button data-tool="pptx" data-need-doc>Экспорт в PowerPoint (PPTX)…</button>
+      <button data-tool="txt" data-need-doc>Экспорт в текст (TXT)…</button>
+      <button data-tool="office">Office / LibreOffice → PDF…</button>
+      <button data-tool="png" data-need-doc>Экспорт страниц в PNG</button>
+      <hr>
+      <button data-act="props" data-need-doc>Свойства документа…<kbd>Ctrl+D</kbd></button>
+      <button data-act="close" data-need-doc>Закрыть документ<kbd>Ctrl+W</kbd></button>
+    </div>
+  </div>
+  <div class="menu"><span>Правка</span>
+    <div class="drop">
+      <button data-act="undo" data-need-doc>Отменить<kbd>Ctrl+Z</kbd></button>
+      <button data-act="redo" data-need-doc>Повторить<kbd>Ctrl+Y</kbd></button>
+      <hr>
+      <button data-act="copy" data-need-doc>Копировать выделенный текст<kbd>Ctrl+C</kbd></button>
+      <button data-act="selectAll" data-need-doc>Выделить весь текст страницы<kbd>Ctrl+A</kbd></button>
+      <button data-act="find" data-need-doc>Найти…<kbd>Ctrl+F</kbd></button>
+      <hr>
+      <button data-tool="edittext" data-need-doc>Редактировать текст<kbd>E</kbd></button>
+      <button data-tool="addtext" data-need-doc>Добавить текст<kbd>T</kbd></button>
+      <button data-tool="erase" data-need-doc>Стереть область<kbd>R</kbd></button>
+      <button data-tool="image" data-need-doc>Вставить изображение…</button>
+    </div>
+  </div>
+  <div class="menu"><span>Вид</span>
+    <div class="drop">
+      <button data-act="zoomIn" data-need-doc>Увеличить<kbd>Ctrl+=</kbd></button>
+      <button data-act="zoomOut" data-need-doc>Уменьшить<kbd>Ctrl+−</kbd></button>
+      <button data-act="zoomFit" data-need-doc>По ширине окна<kbd>Ctrl+2</kbd></button>
+      <button data-act="zoomPage" data-need-doc>Страница целиком<kbd>Ctrl+0</kbd></button>
+      <button data-act="zoom100" data-need-doc>Реальный размер<kbd>Ctrl+1</kbd></button>
+      <button data-act="spread">Две страницы рядом</button>
+      <hr>
+      <button data-act="panel:thumbs" data-need-doc>Миниатюры страниц</button>
+      <button data-act="panel:bookmarks" data-need-doc>Закладки</button>
+      <button data-act="panel:comments" data-need-doc>Комментарии</button>
+      <button data-tool="organize" data-need-doc>Систематизация страниц</button>
+      <hr>
+      <button data-act="sidebar">Показать / скрыть панель инструментов</button>
+    </div>
+  </div>
+  <div class="menu"><span>Справка</span>
+    <div class="drop">
+      <button data-act="keys">Горячие клавиши</button>
+      <button data-act="logs" class="desk-only">Папка журнала ошибок</button>
+      <button data-act="about">О программе</button>
+    </div>
+  </div>
+</nav>
+
+<header id="header">
+  <div class="logo">Kul.PDF<span>.STUDIO</span></div>
+  <div id="docName"></div>
+  <div class="hbtns">
+    <button class="btn primary" data-act="open">Открыть PDF</button>
+    <button class="btn save" data-act="save" data-need-doc>Сохранить</button>
+    <button class="btn ghost" data-act="saveAs" data-need-doc>Сохранить как…</button>
+  </div>
+</header>
+
+<div id="tabs">
+  <button class="tab active" data-tab="all">Все инструменты</button>
+  <button class="tab" data-tab="edit">Редактировать</button>
+  <button class="tab" data-tab="convert">Преобразовать</button>
+  <button class="tab" data-tab="sign">Электронное подписание</button>
+</div>
+
+<main id="main">
+  <aside id="sidebar">
+    <div class="side-head"><span id="sideTitle">Все инструменты</span><button class="x" data-act="sidebar" title="Скрыть панель">×</button></div>
+    <div id="toolList"></div>
+    <div class="side-hint">Текст: дважды щёлкните по словам.<br>Комментарий: выберите инструмент и щёлкните по странице.</div>
+  </aside>
+  <button id="sideOpen" data-act="sidebar" title="Показать панель инструментов">›</button>
+
+  <section id="work">
+    <div id="ctxbar">
+      <div class="grp">
+        <button class="ib" data-act="undo" title="Отменить (Ctrl+Z)">↶</button>
+        <button class="ib" data-act="redo" title="Повторить (Ctrl+Y)">↷</button>
+      </div>
+      <div class="grp opt" id="styleBox">
+        <select id="sFont" title="Шрифт">
+          <option value="serif">Times New Roman</option>
+          <option value="sans">Arial</option>
+          <option value="mono">Courier New</option>
+        </select>
+        <input id="sSize" type="number" min="4" max="200" step="0.5" value="12" title="Размер, pt">
+        <label class="chk" title="Жирный"><input id="sBold" type="checkbox"><b>Ж</b></label>
+        <input id="sColor" type="color" value="#000000" title="Цвет текста">
+      </div>
+      <div class="grp opt" id="drawBox">
+        <span class="swatches" id="swatches"></span>
+        <input id="dColor" type="color" value="#e0262f" title="Свой цвет">
+        <select id="dWidth" title="Толщина линии">
+          <option value="1">1 pt</option><option value="2" selected>2 pt</option><option value="3">3 pt</option><option value="5">5 pt</option><option value="8">8 pt</option>
+        </select>
+      </div>
+      <div class="grp tip" id="toolTip"></div>
+      <div class="sp"></div>
+      <div class="grp">
+        <button class="ib" data-act="prevPage" title="Предыдущая страница">▲</button>
+        <button class="ib" data-act="nextPage" title="Следующая страница">▼</button>
+        <input id="pageNum" type="text" inputmode="numeric" title="Номер страницы"><span id="pageTotal">/ 0</span>
+      </div>
+      <div class="grp">
+        <button class="ib" data-act="zoomOut" title="Уменьшить (Ctrl+−)">−</button>
+        <select id="zoomSel" title="Масштаб">
+          <option value="fit">По ширине</option><option value="page">Страница целиком</option>
+          <option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option>
+          <option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option>
+          <option value="custom" hidden></option>
+        </select>
+        <button class="ib" data-act="zoomIn" title="Увеличить (Ctrl+=)">+</button>
+      </div>
+      <div class="grp">
+        <button class="ib" data-act="print" title="Печать (Ctrl+P)"><svg viewBox="0 0 16 16"><path d="M4 6V2h8v4M4 12H2.5V6.5h11V12H12M4 9.5h8V14H4z" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+        <button class="ib" data-act="find" title="Найти (Ctrl+F)"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      </div>
+    </div>
+    <div id="workRow">
+      <div id="quick"></div>
+      <div id="viewer">
+        <div id="empty">
+          <h1>Kul.PDF.STUDIO</h1>
+          <p>Локальный редактор для Windows, macOS и Linux.</p>
+          <button class="btn primary big" data-act="open">Открыть PDF</button>
+          <p class="dim">или перетащите файл сюда</p>
+        </div>
+        <div id="pages"></div>
+        <div id="organize">
+          <div id="orgBar"></div>
+          <div id="grid"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside id="rpanel">
+    <div class="rp-head"><span id="rpTitle"></span><button class="x" data-act="panel:" title="Закрыть">×</button></div>
+    <div id="rpBody"></div>
+  </aside>
+  <nav id="rail">
+    <button data-act="panel:search" data-need-doc title="Поиск (Ctrl+F)"><svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="1.6"/></svg></button>
+    <button data-act="panel:thumbs" data-need-doc title="Миниатюры страниц"><svg viewBox="0 0 16 16"><rect x="2" y="1.5" width="5" height="6" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="1.5" width="5" height="6" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="9" width="5" height="6" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="9" width="5" height="6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
+    <button data-act="panel:bookmarks" data-need-doc title="Закладки"><svg viewBox="0 0 16 16"><path d="M4 1.5h8v13l-4-3-4 3z" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    <button data-act="panel:comments" data-need-doc title="Комментарии"><svg viewBox="0 0 16 16"><path d="M2 3h12v8H7l-3 3v-3H2z" fill="none" stroke="currentColor" stroke-width="1.3"/></svg><i id="cmtCount"></i></button>
+    <button data-act="panel:props" data-need-doc title="Свойства документа"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 7v4.5M8 4.5v.5" stroke="currentColor" stroke-width="1.6"/></svg></button>
+  </nav>
+</main>
+
+<input type="file" id="fOpen" accept="application/pdf,.pdf" hidden>
+<input type="file" id="fMerge" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="fInsert" accept="application/pdf,.pdf" hidden>
+<input type="file" id="fOffice" accept=".doc,.docx,.odt,.rtf,.txt,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp" hidden>
+<input type="file" id="fImg" accept="image/png,image/jpeg,image/webp" hidden>
+<input type="file" id="fImgs" accept="image/png,image/jpeg,image/webp,image/tiff,image/bmp" multiple hidden>
+<input type="file" id="fSigImg" accept="image/png,image/jpeg" hidden>
+
+<div id="selPop"></div>
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<iframe id="printFrame" title="печать" hidden></iframe>
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

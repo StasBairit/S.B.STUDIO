@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Kul.PDF.STUDIO
+GenericName=Редактор PDF
+Comment=Просмотр и редактирование PDF
+Exec=/opt/kul-pdf-studio/KulPDFStudio %f
+Icon=kul-pdf-studio
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+StartupWMClass=KulPDFStudio
