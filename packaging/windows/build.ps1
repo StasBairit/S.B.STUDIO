@@ -14,14 +14,19 @@ Write-Host "== Tesseract (сборка UB Mannheim, Apache 2.0)"
 $tess = "build\tesseract"
 if (-not (Test-Path "$tess\tesseract.exe")) {
   New-Item -ItemType Directory -Force build | Out-Null
-  $url = $env:TESSERACT_URL
-  if (-not $url) { $url = "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe" }
-  Invoke-WebRequest $url -OutFile build\tesseract-setup.exe
-  # тихая установка во временную папку, затем берём только нужное
-  Start-Process build\tesseract-setup.exe -ArgumentList "/S", "/D=$PWD\build\tess-full" -Wait
+  # уже установленный Tesseract (например, choco install tesseract) или тихая установка во временную папку
+  $src = @("$env:ProgramFiles\Tesseract-OCR", "${env:ProgramFiles(x86)}\Tesseract-OCR") | Where-Object { Test-Path "$_\tesseract.exe" } | Select-Object -First 1
+  if (-not $src) {
+    $url = $env:TESSERACT_URL
+    if (-not $url) { $url = "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe" }
+    Invoke-WebRequest $url -OutFile build\tesseract-setup.exe
+    $src = "$PWD\build\tess-full"
+    Start-Process build\tesseract-setup.exe -ArgumentList "/S /D=$src" -Wait
+  }
+  if (-not (Test-Path "$src\tesseract.exe")) { throw "Tesseract не найден после установки" }
   New-Item -ItemType Directory -Force "$tess\tessdata" | Out-Null
-  Copy-Item build\tess-full\*.exe, build\tess-full\*.dll $tess
-  foreach ($l in "eng", "osd") { Copy-Item "build\tess-full\tessdata\$l.traineddata" "$tess\tessdata\" }
+  Copy-Item "$src\*.exe", "$src\*.dll" $tess
+  foreach ($l in "eng", "osd") { Copy-Item "$src\tessdata\$l.traineddata" "$tess\tessdata\" }
   Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata" -OutFile "$tess\tessdata\rus.traineddata"
 }
 
