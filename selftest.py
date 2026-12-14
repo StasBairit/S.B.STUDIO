@@ -138,7 +138,7 @@ def run(window, tmp, src, scan):
             js("fetch(`/api/${state.doc.id}/words/0`).then(r=>r.json()).then(v=>window.__w=v)")
             w = wait_for("window.__w", 90) or {}
             text = " ".join(i.get("text", "") for i in w.get("items", []))
-            check("распознан текст скана", "Договор" in text and "360" in text, text[:80])
+            check("распознан текст скана", "Договор" in text and "360" in text, text[:80] or str(w)[:300])
 
         # восстановление после сбоя: подкладываем черновик «упавшего» запуска
         fake = tmp / "crash"

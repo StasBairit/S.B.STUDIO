@@ -12,12 +12,14 @@ VERSION="${VERSION:-1.0.0}"; VERSION="${VERSION#v}"
 .venv/bin/pip install -q -r requirements-desktop.txt
 
 echo "== Tesseract с библиотеками внутрь приложения"
-brew list tesseract >/dev/null 2>&1 || brew install tesseract tesseract-lang dylibbundler
+brew list tesseract >/dev/null 2>&1 || brew install tesseract dylibbundler
 rm -rf build/tesseract && mkdir -p build/tesseract/lib build/tesseract/tessdata
 cp "$(brew --prefix tesseract)/bin/tesseract" build/tesseract/
 dylibbundler -od -b -x build/tesseract/tesseract -d build/tesseract/lib -p @executable_path/lib/ >/dev/null
 TD="$(brew --prefix)/share/tessdata"
-cp "$TD"/{rus,eng,osd}.traineddata build/tesseract/tessdata/
+cp "$TD"/{eng,osd}.traineddata build/tesseract/tessdata/
+if [ -f "$TD/rus.traineddata" ]; then cp "$TD/rus.traineddata" build/tesseract/tessdata/
+else curl -fsSL -o build/tesseract/tessdata/rus.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata; fi
 
 echo "== Иконка .icns"
 mkdir -p build/icon.iconset
