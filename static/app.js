@@ -488,14 +488,7 @@ async function saveAs({ password = null, suggested = null } = {}) {
 
 async function printDoc() {
   if (!state.doc) return;
-  if (DESK()) {
-    try {
-      toast("Готовлю к печати…");
-      await api(`/api/${state.doc.id}/print`, { json: {} });
-      toast("Документ открыт в программе просмотра — нажмите Ctrl+P, чтобы выбрать принтер.", false, 6000);
-    } catch (e) { toast(e.message, true); }
-    return;
-  }
+  if (DESK()) return printDlg();
   try {
     toast("Готовлю к печати…");
     const url = URL.createObjectURL(await pdfBlob());
@@ -508,6 +501,53 @@ async function printDoc() {
   } catch (e) {
     toast(e.message, true);
   }
+}
+
+// окно печати как в Acrobat: принтер, копии, страницы, «по размеру листа»
+async function printDlg() {
+  let printers = [];
+  try { printers = (await api("/api/printers")).printers || []; } catch {}
+  const n = state.doc.pages.length, cur = curPage() + 1;
+  const last = localStorage.getItem("printer");
+  const pick = printers.find((p) => p.name === last) || printers.find((p) => p.default) || printers[0];
+  const opts = printers.map((p) => `<option value="${esc(p.name)}"${pick && p.name === pick.name ? " selected" : ""}>${esc(p.name)}${p.default ? " (по умолчанию)" : ""}</option>`).join("");
+  const f = await dialog(`<h3>Печать</h3>
+    ${printers.length ? `<div class="row"><label>Принтер</label><select name="pr" style="flex:1;min-width:0">${opts}</select>
+      <button type="button" class="btn ghost" id="prProps" title="Бумага, двусторонняя печать, цвет">Свойства</button></div>`
+      : `<p class="err" style="display:block">Система не нашла ни одного принтера. Добавьте принтер в настройках системы или нажмите «Системная печать».</p>`}
+    <div class="row"><label>Страницы</label>
+      <label style="width:auto"><input type="radio" name="pm" value="all" checked> все (${n})</label>
+      <label style="width:auto;margin-left:10px"><input type="radio" name="pm" value="cur"> текущая (${cur})</label>
+      <label style="width:auto;margin-left:10px"><input type="radio" name="pm" value="rng"> </label>
+      <input type="text" name="p" placeholder="1-3,5" style="width:90px"></div>
+    <div class="row"><label>Копий</label><input type="number" name="c" value="1" min="1" max="999" style="width:80px"></div>
+    <div class="row"><label>Масштаб</label><label style="width:auto"><input type="checkbox" name="fit" checked> по размеру листа</label></div>
+    <p class="dim"><a href="#" id="prSys">Системная печать…</a> — открыть документ в программе просмотра системы.</p>`, {
+    ok: "Печать", cancel: "Отмена", wide: true,
+    onOpen: (form) => {
+      form.p.addEventListener("focus", () => { form.pm.value = "rng"; });
+      const props = form.querySelector("#prProps");
+      if (props) props.onclick = () => api("/api/printer-props", { json: { name: form.pr.value } }).catch(() => {});
+      form.querySelector("#prSys").onclick = async (e) => {
+        e.preventDefault(); $("#dlg").close();
+        try { await api(`/api/${state.doc.id}/print`, { json: {} });
+          toast("Документ открыт в программе просмотра — печать там через Ctrl+P.", false, 6000); }
+        catch (err) { toast(err.message, true); }
+      };
+    },
+    validate: (form) => {
+      if (!printers.length) return "Нет принтера — используйте «Системная печать».";
+      if (form.pm.value === "rng") { try { if (!(parsePages(form.p.value, n) || []).length) return "Укажите страницы, например 1-3,5"; } catch (e) { return e.message; } }
+    },
+  });
+  if (!f) return;
+  const pages = f.pm.value === "cur" ? [cur - 1] : f.pm.value === "rng" ? parsePages(f.p.value, n) : null;
+  localStorage.setItem("printer", f.pr.value);
+  toast("Отправляю на принтер…", false, 60000);
+  try {
+    const r = await api(`/api/${state.doc.id}/print`, { json: { printer: f.pr.value, pages, copies: +f.c.value || 1, fit: f.fit.checked } });
+    toast(`Отправлено на «${f.pr.value}»${r.pages ? `: ${r.pages} стр.` : ""}`);
+  } catch (e) { toast(e.message, true); }
 }
 
 async function closeDoc() {

@@ -777,11 +777,42 @@ def api_write_file():
     return jsonify({"path": path, "name": Path(path).name})
 
 
+SELFTEST_PRINT = os.environ.get("KSTUDIO_SELFTEST") == "1"  # вывод в файл — только для самопроверки
+
+
+@app.get("/api/printers")
+def api_printers():
+    _desktop_only()
+    import printing
+    return jsonify({"printers": printing.list_printers()})
+
+
+@app.post("/api/printer-props")
+def api_printer_props():
+    _desktop_only()
+    import printing
+    printing.printer_properties((request.get_json(silent=True) or {}).get("name", ""))
+    return jsonify({"ok": True})
+
+
 @app.post("/api/<doc_id>/print")
 def api_print(doc_id):
-    """Печать: открыть PDF в системной программе печати."""
+    """Печать на выбранный принтер; без принтера — открыть PDF в системной программе просмотра."""
     _desktop_only()
     st = get(doc_id)
+    j = request.get_json(silent=True) or {}
+    if j.get("printer"):
+        import printing
+        n = len(st["doc"])
+        pages = [int(p) for p in (j.get("pages") or []) if 0 <= int(p) < n] or None
+        try:
+            r = printing.print_pdf(pdf_bytes(st["doc"]), j["printer"], pages=pages, copies=j.get("copies", 1),
+                                   fit=bool(j.get("fit", True)), title=st.get("name") or "Документ",
+                                   output=j.get("output") if SELFTEST_PRINT else None)
+        except Exception as e:
+            logging.getLogger("k-studio").exception("печать")
+            return jsonify({"error": f"Печать не удалась: {e}"}), 500
+        return jsonify({"ok": True, **r})
     out = Path(tempfile.gettempdir()) / f"k-studio-print-{doc_id}.pdf"
     out.write_bytes(pdf_bytes(st["doc"]))
     # открываем в системной программе просмотра — там обычное окно печати с выбором принтера

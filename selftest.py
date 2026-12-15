@@ -5,6 +5,7 @@
 не трогаются. Результат — в консоли и в журнале; код выхода 0 = всё в порядке.
 """
 import logging
+import os
 import shutil
 import sys
 import tempfile
@@ -168,6 +169,43 @@ def run(window, tmp, src, scan):
         js("api('/api/recover', {json:{key:'crash/x'}}).then(loadDoc).then(()=>setDirty(true))")
         check("восстановление черновика", wait_for("state.doc && state.doc.name === 'договор после сбоя.pdf'")
               and not (fake / "x.pdf").exists())
+
+        # печать: список принтеров системы и отправка задания
+        import printing
+        try:
+            prs = printing.list_printers()
+            check("список принтеров системы", isinstance(prs, list), f"{len(prs)} шт.")
+        except Exception as e:
+            check("список принтеров системы", False, repr(e))
+        if sys.platform.startswith("win"):
+            vp = next((p["name"] for p in prs if p["name"] == "Microsoft Print to PDF"), None)
+            if vp:
+                out = tmp / "printed.pdf"
+                try:
+                    r = printing.print_pdf(Path(src).read_bytes(), vp, copies=1, title="selftest", output=str(out))
+                    deadline = time.time() + 60
+                    while time.time() < deadline and not (out.exists() and out.stat().st_size > 1000):
+                        time.sleep(0.5)
+                    ok = out.exists() and out.read_bytes()[:5] == b"%PDF-"
+                    check("печать на принтер (Microsoft Print to PDF)", ok, f"{r} {out.stat().st_size if out.exists() else 0} байт")
+                except Exception as e:
+                    check("печать на принтер (Microsoft Print to PDF)", False, repr(e))
+        else:
+            # подменяем команду lp: проверяем, что задание уходит с нужными параметрами, не печатая на настоящий принтер
+            fake = tmp / "fakebin"
+            fake.mkdir(exist_ok=True)
+            (fake / "lp").write_text('#!/bin/sh\necho "$@" > "$(dirname "$0")/args.txt"\necho "request id is test-1"\n')
+            (fake / "lp").chmod(0o755)
+            old = os.environ.get("PATH", "")
+            os.environ["PATH"] = f"{fake}{os.pathsep}{old}"
+            try:
+                printing.print_pdf(Path(src).read_bytes(), "Тестовый_принтер", pages=[0, 2], copies=2)
+                a = (fake / "args.txt").read_text()
+                check("печать на принтер (задание CUPS)", "-d Тестовый_принтер" in a and "-n 2" in a and "-P 1,3" in a, a.strip())
+            except Exception as e:
+                check("печать на принтер (задание CUPS)", False, repr(e))
+            finally:
+                os.environ["PATH"] = old
 
         n0 = len(desktop.ASKED_CLOSE)
         t0 = time.time()

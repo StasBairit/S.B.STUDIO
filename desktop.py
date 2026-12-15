@@ -84,6 +84,8 @@ REC_ROOT = DATA / "recovery"
 REC_DIR = REC_ROOT / f"{os.getpid()}-{int(time.time())}"
 os.environ["PDFSTUDIO_RECOVERY"] = str(REC_DIR)
 os.environ["PDFSTUDIO_TOKEN"] = secrets.token_urlsafe(32)
+if SELFTEST:
+    os.environ["KSTUDIO_SELFTEST"] = "1"
 
 import webview  # noqa: E402
 from werkzeug.serving import make_server  # noqa: E402
