@@ -10,3 +10,11 @@ assets/icon.icns
 # локальные проверки на реальных документах — в открытый код не попадают
 tests/api_full.py
 tests/api_new.py
+
+# логотип — не в репозитории (в сборке берётся из секрета LOGO_PNG_B64)
+assets/logo-source.png
+assets/icon.png
+assets/icon.ico
+assets/icon.icns
+static/logo.png
+static/favicon.png

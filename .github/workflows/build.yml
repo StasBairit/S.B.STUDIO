@@ -21,6 +21,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+        shell: bash
+        env:
+          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
+        run: python -m pip install -q pillow && python packaging/make_icons.py
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-rus libxcb-cursor0 libegl1 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libnss3 libasound2t64
       - run: python -m venv .venv && .venv/bin/pip install -q -r requirements-desktop.txt
       - name: Самопроверка
@@ -35,6 +40,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+        shell: bash
+        env:
+          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
+        run: python -m pip install -q pillow && python packaging/make_icons.py
       - run: choco install innosetup tesseract -y --no-progress
       - run: powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
         env:
@@ -71,6 +81,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+        shell: bash
+        env:
+          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
+        run: python -m pip install -q pillow && python packaging/make_icons.py
       - name: Tesseract из conda-forge (Intel)
         if: ${{ matrix.conda }}
         uses: mamba-org/setup-micromamba@v2
