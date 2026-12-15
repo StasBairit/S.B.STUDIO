@@ -1109,8 +1109,16 @@ async function editAt(e, layer) {
   if (state.doc.pages[i].scan) lp.classList.add("busy");
   let res;
   try { res = await getLines(i); } catch (err) { return toast(err.message, true); } finally { lp.classList.remove("busy"); }
-  const it = res.items.find((it) => x >= it.bbox[0] - 2 && x <= it.bbox[2] + 2 && y >= it.bbox[1] - 2 && y <= it.bbox[3] + 2);
-  if (it) { clearSel(); editItem(i, it); }
+  // ближайший фрагмент: короткие числа в ячейках («1», «5») занимают пару пикселей — попасть точно трудно
+  const reach = Math.max(3, 10 / state.zoom);
+  let it = null, best = Infinity;
+  for (const c of res.items) {
+    const dx = Math.max(c.bbox[0] - x, 0, x - c.bbox[2]);
+    const dy = Math.max(c.bbox[1] - y, 0, y - c.bbox[3]);
+    const d = Math.hypot(dx, dy * 1.5);
+    if (d < best) { best = d; it = c; }
+  }
+  if (it && best <= reach) { clearSel(); editItem(i, it); }
 }
 
 function layerPoint(e, layer) {

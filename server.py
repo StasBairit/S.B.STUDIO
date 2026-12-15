@@ -527,7 +527,7 @@ def ocr_many(st, pnos):
         part = todo[k:k + batch]
         started = [(p, ocr_start(st["doc"][p], threads=1 if len(part) > 1 else None)) for p in part]
         for p, job in started:
-            st["ocr"][p] = ocr_finish(*job)
+            st["ocr"][p] = fill_table_cells(st["doc"][p], ocr_finish(*job))
 
 
 def _page_words(st, pno):
@@ -552,7 +552,7 @@ def _page_words(st, pno):
     if not tesseract_ok():
         return {"scan": True, "items": [], "ocrMissing": True}
     if pno not in st["ocr"]:
-        items = ocr_page(page)
+        items = fill_table_cells(page, ocr_page(page))
         st["ocr"][pno] = items
     return {"scan": True, "items": st["ocr"][pno]}
 
@@ -1299,8 +1299,11 @@ def ocr_cell(page, bbox, numeric=False):
     """Распознать одну ячейку таблицы скана (одна строка текста). numeric — в столбце числа."""
     from PIL import Image, ImageOps
     img = page.get_pixmap(dpi=OCR_DPI, clip=pymupdf.Rect(bbox), alpha=False, ocr=True).img.convert("L")
+    from PIL import ImageFilter
     inv = ImageOps.invert(img).point(lambda v: 255 if v > 90 else 0)
-    box = inv.getbbox()
+    # пылинки и точки скана не считаем текстом: сужаем чернила на 1 пиксель и возвращаем обратно
+    solid = inv.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    box = solid.getbbox()
     if not box or (box[2] - box[0]) * (box[3] - box[1]) < 30:
         return None  # пустая ячейка
     pad = 12
@@ -1342,7 +1345,39 @@ def ocr_cell(page, bbox, numeric=False):
         text, conf = run(OCR_LANG, 7)
         if conf < 55 or not re.search(r"\w\w|\d", text or ""):
             return None
-    return {"text": text}
+    k = 72 / OCR_DPI  # где на странице чернила — для правки ячейки в редакторе
+    ink = [bbox[0] + box[0] * k, bbox[1] + box[1] * k, bbox[0] + box[2] * k, bbox[1] + box[3] * k]
+    return {"text": text, "bbox": ink}
+
+
+def fill_table_cells(page, items):
+    """Распознавание всей страницы пропускает короткие числа в ячейках таблиц («1», «5», «9000»).
+    Находим таблицу по линиям и дочитываем пустые ячейки по одной — чтобы их можно было править."""
+    import convert
+    found = []
+
+    def cell(pg, bbox, numeric=False):
+        r = ocr_cell(pg, bbox, numeric)
+        if r and r.get("text", "").strip() and r.get("bbox"):
+            found.append(r)
+        return r
+
+    try:
+        convert.page_layout(page, items, cell)
+    except Exception:
+        logging.exception("дочитывание ячеек")
+        return items
+    if not found:
+        return items
+    sizes = sorted(it["size"] for it in items if re.fullmatch(r"[\d.,%-]+", it["text"])) or sorted(it["size"] for it in items)
+    size = sizes[len(sizes) // 2] if sizes else 10
+    extra = []
+    for r in found:
+        x0, y0, x1, y1 = r["bbox"]
+        t = r["text"].strip()
+        extra.append({"bbox": [x0, y0, x1, y1], "text": t, "size": size, "color": None, "font": "ocr", "bold": False,
+                      "origin": [x0, y1], "kind": "serif", "view": True, "words": [[x0, y0, x1, y1, t]], "cell": True})
+    return sorted(items + extra, key=lambda it: (round(it["bbox"][1]), it["bbox"][0]))
 
 
 EXPORT_MIME = {
