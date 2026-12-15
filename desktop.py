@@ -20,7 +20,7 @@ import time
 import traceback
 from pathlib import Path
 
-APP = "Kul.PDF.STUDIO"
+APP = "K STUDIO"
 SELFTEST = "--selftest" in sys.argv
 
 

@@ -1,7 +1,7 @@
 :root {
   --bg: #1e1e1e; --bg2: #252526; --panel: #2b2b2b; --panel2: #333333; --line: #3c3c3c;
   --text: #e8e8e8; --muted: #9a9a9a; --dim: #6f6f6f;
-  --blue: #1b7fe6; --blue-2: #1569c2; --blue-dim: #2c4f78; --logo: #2f95ea;
+  --blue: #1b7fe6; --blue-2: #1569c2; --blue-dim: #2c4f78; --logo: #83ce00; --brand: #80009d;
   --focus: #e8c547; --hl: rgba(47, 149, 234, .16); --hl-line: rgba(47, 149, 234, .85);
   color-scheme: dark;
 }
@@ -28,7 +28,9 @@ kbd { font: 11px/1 inherit; color: var(--dim); margin-left: auto; padding-left: 
 
 /* ---- шапка ---- */
 #header { height: 52px; display: flex; align-items: center; gap: 16px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
-.logo { font-size: 22px; font-weight: 700; letter-spacing: -.2px; user-select: none; }
+.logo { display: flex; align-items: center; gap: 9px; font-size: 22px; font-weight: 700; letter-spacing: .3px; user-select: none; white-space: nowrap; }
+.logo img { width: 30px; height: 30px; display: block; }
+.welcome-logo { width: 96px; height: 96px; display: block; margin: 0 auto 14px; }
 .logo span { color: var(--logo); }
 #docName { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #docName .dirty { color: var(--focus); margin-left: 6px; }

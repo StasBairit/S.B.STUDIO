@@ -1583,7 +1583,7 @@ def api_annot(doc_id):
         abort(400, "Неизвестный тип")
     if opacity < 1:
         a.set_opacity(opacity)
-    a.set_info(title=j.get("author") or "Kul.PDF.STUDIO")
+    a.set_info(title=j.get("author") or "K STUDIO")
     a.update()
     return jsonify(info(doc_id))
 
@@ -1652,7 +1652,7 @@ def api_annot_update(doc_id):
                     n = page.add_freetext_annot(c, html, richtext=True,
                                                 style=old_style or _style_css(12, "#000000", "sans"),
                                                 border_width=bw or 0, rotate=page.rotation)
-                    n.set_info(content=new_text, title="Kul.PDF.STUDIO")
+                    n.set_info(content=new_text, title="K STUDIO")
                     n.update()
                 break
         if "dx" in j:

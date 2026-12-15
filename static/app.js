@@ -222,7 +222,7 @@ function styleVals() {
   return { size: parseFloat($("#sSize").value) || 12, color: $("#sColor").value, bold: $("#sBold").checked, font: $("#sFont").value };
 }
 function drawVals() {
-  return { color: $("#dColor").value, width: +$("#dWidth").value, author: state.author || "Kul.PDF.STUDIO" };
+  return { color: $("#dColor").value, width: +$("#dWidth").value, author: state.author || "K STUDIO" };
 }
 const fmtMB = (n) => (n / 1048576 >= 1 ? (n / 1048576).toFixed(2) + " МБ" : Math.max(1, Math.round(n / 1024)) + " КБ");
 const pageOf = (el) => +el.closest(".page-wrap").dataset.page;
@@ -237,7 +237,7 @@ function updateChrome() {
   $$('[data-act="save"]').forEach((b) => (b.disabled = !has || !state.dirty));
   $$('[data-act="undo"]').forEach((b) => (b.disabled = !has || !state.doc.canUndo));
   $$('[data-act="redo"]').forEach((b) => (b.disabled = !has || !state.doc.canRedo));
-  document.title = has ? `${state.dirty ? "● " : ""}${state.doc.name} — Kul.PDF.STUDIO` : "Kul.PDF.STUDIO";
+  document.title = has ? `${state.dirty ? "● " : ""}${state.doc.name} — K STUDIO` : "K STUDIO";
   DESK()?.set_title(document.title);
   DESK()?.set_dirty(!!(has && state.dirty));
   const zs = $("#zoomSel");
@@ -283,7 +283,7 @@ async function askYes(title, text = "", ok = "Да", cancel = "Отмена") {
 }
 const askDiscard = (what) => !state.dirty || askYes("Есть несохранённые изменения", `Они пропадут. ${what}`, "Продолжить без сохранения");
 
-// ---------- настольное приложение (окно Kul.PDF.STUDIO) ----------
+// ---------- настольное приложение (окно K STUDIO) ----------
 // В окне приложения есть мост к Python: системные окна «Открыть» и «Сохранить», запись файлов на диск.
 const DESK = () => (window.pywebview && window.pywebview.api) || null;
 const SAVE_TYPES = { pdf: "PDF (*.pdf)", docx: "Документ Word (*.docx)", xlsx: "Книга Excel (*.xlsx)", pptx: "Презентация PowerPoint (*.pptx)", txt: "Текст (*.txt)", zip: "Архив ZIP (*.zip)", png: "Картинка PNG (*.png)" };
@@ -1723,7 +1723,7 @@ async function renderPanel() {
     const all = await cached("allannots", 0, `/api/${state.doc.id}/annots`);
     let last = -1;
     body.innerHTML = `<label class="rp-sub" style="display:block">Ваше имя для комментариев</label>
-      <input type="text" id="authorIn" value="${esc(state.author)}" placeholder="Kul.PDF.STUDIO">
+      <input type="text" id="authorIn" value="${esc(state.author)}" placeholder="K STUDIO">
       <div class="rp-sub">${all.length ? `Комментариев: ${all.length}` : "Комментариев нет. Выберите «Заметку», «Выделить маркером» или другой инструмент слева и щёлкните по странице."}</div>
       ${all.map((a) => {
         const head = a.page !== last ? `<div class="pgroup">Страница ${a.page + 1}</div>` : "";
@@ -2072,7 +2072,7 @@ async function stampDlg() {
   if (!f) return;
   const custom = f.t.value.trim();
   const [text, color] = custom ? [custom.toUpperCase(), f.c.value] : STAMPS[pick];
-  const sub = f.d.value === "date" ? today : f.d.value === "author" ? `${state.author || "Kul.PDF.STUDIO"}, ${today}` : "";
+  const sub = f.d.value === "date" ? today : f.d.value === "author" ? `${state.author || "K STUDIO"}, ${today}` : "";
   const url = makeStamp(text, color, sub);
   const img = new Image();
   img.src = url;
@@ -2095,7 +2095,7 @@ function keysDlg() {
     <tr><td>Esc</td><td>Отмена, снять выделение</td></tr></table>`, { ok: "Закрыть", cancel: null });
 }
 function aboutDlg() {
-  dialog(`<h3>Kul.PDF.STUDIO</h3><p>Локальный редактор PDF. Файлы не покидают компьютер: всё обрабатывается программой на этом же компьютере.</p>
+  dialog(`<h3>K STUDIO</h3><p>Локальный редактор PDF. Файлы не покидают компьютер: всё обрабатывается программой на этом же компьютере.</p>
     <p>Просмотр, поиск, копирование текста, правка текста (в том числе на сканах), комментарии и рисование, формы, подпись и штампы, страницы, объединение и разделение, водяной знак, пароль, сжатие, распознавание текста, Office → PDF.</p>
     <p class="dim">Распознавание сканов: ${state.doc ? (state.doc.ocr ? "включено" : "нужен Tesseract") : "—"}</p>`, { ok: "Закрыть", cancel: null });
 }
@@ -2263,7 +2263,7 @@ renderToolList();
 setTool("select");
 updateChrome();
 
-// Файл, переданный приложению при запуске («Открыть с помощью Kul.PDF.STUDIO», двойной щелчок по PDF)
+// Файл, переданный приложению при запуске («Открыть с помощью K STUDIO», двойной щелчок по PDF)
 (async () => {
   const id = new URLSearchParams(location.search).get("doc");
   if (id) {

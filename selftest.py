@@ -193,7 +193,7 @@ def run(window, tmp, src, scan):
 
 def run_all():
     tmp = Path(tempfile.mkdtemp(prefix="kul-pdf-studio-selftest-"))
-    print(f"Kul.PDF.STUDIO {server.VERSION} — самопроверка", flush=True)
+    print(f"K STUDIO {server.VERSION} — самопроверка", flush=True)
     try:
         src, scan = make_files(tmp)
         desktop.main(on_start=lambda: run(desktop.window, tmp, src, scan))
