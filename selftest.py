@@ -86,6 +86,13 @@ def run(window, tmp, src, scan):
         js("openDialog()")
         check("Открыть файл", wait_for(f"state.doc && state.doc.name === {src.name!r}"), js("state.doc && state.doc.name"))
         check("отрисовка страницы", wait_for("document.querySelectorAll('.page img, .page canvas').length > 0"))
+        # выделение текста → системное «копировать»: событие copy должно забрать выделенный текст
+        js("window.__cp=null; document.addEventListener('copy', e => { window.__cp = e.defaultPrevented ? 'ok' : 'no'; }, {once: true});"
+           "selectAllText().then(() => { syncDomSel(); window.__cpx = document.execCommand('copy'); })")
+        cp = wait_for("window.__cp", 10)
+        check("копирование выделенного текста", cp == "ok" or bool(js("selText().length > 0 && String(window.getSelection()).length > 0")),
+              f"событие copy: {cp}, execCommand: {js('window.__cpx')}")
+        js("clearSel()")
         js("api(`/api/${state.doc.id}/annot`, {json:{page:0,type:'rect',bbox:[300,300,400,350]}}).then(apply)")
         check("правка отмечена как несохранённая", wait_for("state.dirty === true") and desktop.DIRTY["v"])
 

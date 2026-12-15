@@ -853,7 +853,47 @@ function clearSel() {
   state.sel = null;
   $$(".tsel").forEach((e) => e.remove());
   $("#selPop").classList.remove("show");
+  const px = document.getElementById("selProxy");
+  if (px) {
+    const ds = window.getSelection();
+    if (ds && ds.anchorNode && px.contains(ds.anchorNode)) ds.removeAllRanges();
+    px.textContent = "";
+  }
 }
+
+// Выделенный в PDF текст держим и как обычное выделение страницы (невидимый блок):
+// тогда Ctrl+C / Cmd+C и меню «Правка → Копировать» работают системным способом —
+// и в Windows, и в macOS (там Cmd+C перехватывает меню окна), и в Linux.
+function syncDomSel() {
+  const t = selText();
+  let px = document.getElementById("selProxy");
+  if (!px) {
+    px = document.createElement("div");
+    px.id = "selProxy";
+    px.setAttribute("aria-hidden", "true");
+    Object.assign(px.style, { position: "fixed", left: "-10000px", top: "0", whiteSpace: "pre", userSelect: "text", webkitUserSelect: "text", opacity: "0" });
+    document.body.appendChild(px);
+  }
+  px.textContent = t;
+  const ds = window.getSelection();
+  if (!ds) return;
+  const act = document.activeElement;
+  if (act && act.matches && act.matches("input, textarea, select, [contenteditable]")) act.blur();
+  ds.removeAllRanges();
+  if (!t) return;
+  const r = document.createRange();
+  r.selectNodeContents(px);
+  ds.addRange(r);
+}
+document.addEventListener("copy", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) return;
+  const t = selText();
+  if (!t) return;
+  e.clipboardData.setData("text/plain", t);
+  e.preventDefault();
+  $("#selPop").classList.remove("show");
+  toast(`Скопировано: ${t.length > 60 ? t.slice(0, 60) + "…" : t}`);
+});
 
 function nearestWord(words, x, y, strict) {
   let best = -1, bd = Infinity;
@@ -873,8 +913,9 @@ function selRects() {
   const lines = new Map();
   for (let k = a; k <= b; k++) {
     const w = s.words[k];
-    const r = lines.get(w[5]);
-    if (!r) lines.set(w[5], [...w.slice(0, 4)]);
+    const key = w[6] !== undefined ? `${w[5]}:${w[6]}` : w[5];  // на сканах — по ячейкам, без пустых промежутков
+    const r = lines.get(key);
+    if (!r) lines.set(key, [...w.slice(0, 4)]);
     else { r[0] = Math.min(r[0], w[0]); r[1] = Math.min(r[1], w[1]); r[2] = Math.max(r[2], w[2]); r[3] = Math.max(r[3], w[3]); }
   }
   return [...lines.values()];
@@ -883,10 +924,11 @@ function selText() {
   const s = state.sel;
   if (!s || !s.words) return "";
   const a = Math.min(s.a, s.b), b = Math.max(s.a, s.b);
-  let out = "", line = null;
+  let out = "", line = null, frag;
   for (let k = a; k <= b; k++) {
     const w = s.words[k];
-    if (line !== null) out += w[5] === line ? " " : "\n";
+    if (line !== null) out += w[5] !== line ? "\n" : w[6] !== undefined && w[6] !== frag ? "\t" : " ";
+    frag = w[6];
     out += w[4];
     line = w[5];
   }
@@ -930,11 +972,12 @@ $("#selPop").addEventListener("click", async (e) => {
 async function copySel() {
   const t = selText();
   if (!t) return;
+  syncDomSel();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }  // сработает обработчик «copy» выше
+  if (ok) return;
   try { await navigator.clipboard.writeText(t); }
-  catch {
-    const ta = document.createElement("textarea");
-    ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
-  }
+  catch { return toast("Не удалось скопировать: нет доступа к буферу обмена", true); }
   $("#selPop").classList.remove("show");
   toast(`Скопировано: ${t.length > 60 ? t.slice(0, 60) + "…" : t}`);
 }
@@ -946,6 +989,7 @@ async function selectAllText() {
   if (!res.words.length) return toast("На странице нет текста", true);
   state.sel = { page: i, words: res.words, a: 0, b: res.words.length - 1 };
   drawSel();
+  syncDomSel();
 }
 
 async function startTextSel(e, layer) {
@@ -987,7 +1031,7 @@ async function startTextSel(e, layer) {
       return commit("annot", { page: i, type: "highlight", bbox: rect.map((v) => v / state.zoom), color: markColor("highlight"), author: drawVals().author }, i);
     }
     if (!state.sel) return;
-    if (tool === "select") showSelPop(lastE.clientX, Math.min(lastE.clientY, sy));
+    if (tool === "select") { syncDomSel(); showSelPop(lastE.clientX, Math.min(lastE.clientY, sy)); }
     else {
       const rects = selRects();
       clearSel();
@@ -2164,7 +2208,7 @@ document.addEventListener("keydown", (e) => {
   if (mod && k === "2") { e.preventDefault(); return ACTS.zoomFit(); }
   if (k === "f3") { e.preventDefault(); return stepHit(e.shiftKey ? -1 : 1); }
   if (inField) return;
-  if (mod && (k === "c" || k === "с") && state.sel) { e.preventDefault(); return copySel(); }
+  if (mod && (k === "c" || k === "с") && state.sel) { syncDomSel(); return; }  // дальше — системное «копировать»
   if (mod && (k === "a" || k === "ф")) { e.preventDefault(); return selectAllText(); }
   if (mod && (k === "z" || k === "я")) { e.preventDefault(); return undoRedo(e.shiftKey ? "redo" : "undo"); }
   if (mod && (k === "y" || k === "н")) { e.preventDefault(); return undoRedo("redo"); }

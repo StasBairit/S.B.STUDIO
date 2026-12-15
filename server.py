@@ -1817,8 +1817,26 @@ def text_words(st, pno):
     """Слова страницы для выделения/поиска (координаты экрана) и номер строки каждого слова."""
     page = st["doc"][pno]
     if is_scan(page):
-        res = _page_words(st, pno)
-        return [[*w[:4], w[4], k] for k, it in enumerate(res["items"]) for w in (it.get("words") or [])]
+        # фрагменты одной строки (ячейки таблицы, колонки) — в одну визуальную строку, слева направо;
+        # 7-е поле — номер фрагмента: при копировании между ячейками ставится табуляция (удобно для Excel)
+        items = sorted(_page_words(st, pno)["items"], key=lambda it: ((it["bbox"][1] + it["bbox"][3]) / 2, it["bbox"][0]))
+        rows = []
+        for it in items:
+            y0, y1 = it["bbox"][1], it["bbox"][3]
+            row = next((r for r in rows if min(y1, r[1]) - max(y0, r[0]) >= 0.5 * min(y1 - y0, r[1] - r[0])), None)
+            if row:
+                row[0], row[1] = min(row[0], y0), max(row[1], y1)
+                row[2].append(it)
+            else:
+                rows.append([y0, y1, [it]])
+        rows.sort(key=lambda r: r[0])
+        out, frag = [], 0
+        for lid, r in enumerate(rows):
+            for it in sorted(r[2], key=lambda it: it["bbox"][0]):
+                for w in it.get("words") or []:
+                    out.append([*w[:4], w[4], lid, frag])
+                frag += 1
+        return out
     out = []
     lines = {}
     for w in page.get_text("words", sort=True):
@@ -1854,7 +1872,7 @@ def api_search(doc_id):
             continue
         lines = {}
         for w in text_words(st, pno):
-            lines.setdefault(w[5], []).append(w)
+            lines.setdefault(tuple(w[5:7]), []).append(w)  # на сканах — по ячейкам
         for ws in lines.values():
             text, spans = "", []
             for w in ws:
