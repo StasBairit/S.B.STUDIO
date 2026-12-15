@@ -39,7 +39,21 @@ jobs:
             file "$R/$a/K STUDIO.app/Contents/MacOS/KStudio"
           done
           pkgbuild --root root --scripts packaging/macos/universal-scripts --install-location / \
-            --identifier app.kulpdfstudio.installer --version "$VER" "KStudio-$VER-macOS.pkg"
+            --identifier app.kulpdfstudio.installer --version "$VER" component.pkg
+          # обёртка: без выбора диска/места установки, без вопроса про Rosetta, ставится сразу в систему
+          cat > distribution.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <installer-gui-script minSpecVersion="2">
+            <title>K STUDIO</title>
+            <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
+            <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+            <choices-outline><line choice="app"/></choices-outline>
+            <choice id="app" visible="false" title="K STUDIO"><pkg-ref id="app.kulpdfstudio.installer"/></choice>
+            <pkg-ref id="app.kulpdfstudio.installer" version="$VER" onConclusion="none">component.pkg</pkg-ref>
+          </installer-gui-script>
+          XML
+          sed -i '' 's/^          //' distribution.xml
+          productbuild --distribution distribution.xml --package-path . "KStudio-$VER-macOS.pkg"
           ls -la KStudio-*-macOS.pkg
       - name: Проверка общего установщика на Apple Silicon
         run: |
