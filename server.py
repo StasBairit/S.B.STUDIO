@@ -782,7 +782,7 @@ def api_print(doc_id):
     """Печать: открыть PDF в системной программе печати."""
     _desktop_only()
     st = get(doc_id)
-    out = Path(tempfile.gettempdir()) / f"kul-pdf-studio-print-{doc_id}.pdf"
+    out = Path(tempfile.gettempdir()) / f"k-studio-print-{doc_id}.pdf"
     out.write_bytes(pdf_bytes(st["doc"]))
     # открываем в системной программе просмотра — там обычное окно печати с выбором принтера
     if IS_WIN:

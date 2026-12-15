@@ -1,4 +1,4 @@
-"""Точка входа собранной программы Kul.PDF.STUDIO."""
+"""Точка входа собранной программы K STUDIO."""
 import sys
 
 import desktop

@@ -1,4 +1,4 @@
-# Сборка Kul.PDF.STUDIO для Windows 10/11 (x64): папка приложения + установщик (Inno Setup).
+# Сборка K STUDIO для Windows 10/11 (x64): папка приложения + установщик (Inno Setup).
 # Нужны: Python 3.12 x64, Inno Setup 6 (iscc в PATH), интернет для скачивания Tesseract.
 # Запуск из корня проекта:  powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 $ErrorActionPreference = "Stop"
@@ -31,9 +31,9 @@ if (-not (Test-Path "$tess\tesseract.exe")) {
 }
 
 Write-Host "== PyInstaller"
-.\.venv\Scripts\python -m PyInstaller packaging\kul-pdf-studio.spec --distpath dist --workpath build\pyi --noconfirm --log-level WARN
+.\.venv\Scripts\python -m PyInstaller packaging\k-studio.spec --distpath dist --workpath build\pyi --noconfirm --log-level WARN
 
 Write-Host "== Установщик"
 New-Item -ItemType Directory -Force release | Out-Null
-iscc /DAppVersion=$Version packaging\windows\kul-pdf-studio.iss
+iscc /DAppVersion=$Version packaging\windows\k-studio.iss
 Get-ChildItem release

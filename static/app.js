@@ -281,6 +281,17 @@ function dialog(html, { ok = "OK", cancel = "Отмена", onOpen, validate, wi
 async function askYes(title, text = "", ok = "Да", cancel = "Отмена") {
   return !!(await dialog(`<h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}`, { ok, cancel }));
 }
+// окно программы закрывают при несохранённых изменениях — спрашиваем здесь, ответ передаём программе
+async function askCloseApp() {
+  if (window.__closing) return;
+  window.__closing = true;
+  try {
+    if (await askYes("Есть несохранённые изменения", "Закрыть программу без сохранения?", "Закрыть без сохранения")) {
+      await window.pywebview.api.close_app();
+    }
+  } finally { window.__closing = false; }
+}
+window.askCloseApp = askCloseApp;
 const askDiscard = (what) => !state.dirty || askYes("Есть несохранённые изменения", `Они пропадут. ${what}`, "Продолжить без сохранения");
 
 // ---------- настольное приложение (окно K STUDIO) ----------

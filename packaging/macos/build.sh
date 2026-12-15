@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Сборка Kul.PDF.STUDIO для macOS (Apple Silicon и Intel — собирать на каждой архитектуре отдельно
-# или на Apple Silicon с universal2-Python). Результат: «Kul.PDF.STUDIO.app» и установщик .pkg.
+# Сборка K STUDIO для macOS (Apple Silicon и Intel — собирать на каждой архитектуре отдельно
+# или на Apple Silicon с universal2-Python). Результат: «K STUDIO.app» и установщик .pkg.
 # Нужны: Xcode Command Line Tools, Homebrew (tesseract, tesseract-lang, dylibbundler), Python 3.12.
 # Подпись и нотаризация (обязательны, иначе Gatekeeper не даст запустить):
 #   SIGN_ID="Developer ID Application: …"  PKG_SIGN_ID="Developer ID Installer: …"
@@ -42,8 +42,8 @@ done
 iconutil -c icns build/icon.iconset -o assets/icon.icns
 
 echo "== PyInstaller"
-.venv/bin/python -m PyInstaller packaging/kul-pdf-studio.spec --distpath dist --workpath build/pyi --noconfirm --log-level WARN
-APP="dist/Kul.PDF.STUDIO.app"
+.venv/bin/python -m PyInstaller packaging/k-studio.spec --distpath dist --workpath build/pyi --noconfirm --log-level WARN
+APP="dist/K STUDIO.app"
 
 if [ -n "${SIGN_ID:-}" ]; then
   echo "== Подпись"
@@ -52,7 +52,7 @@ fi
 
 echo "== Установщик .pkg (в /Applications)"
 mkdir -p release
-PKG="release/KulPDFStudio-${VERSION}.pkg"
+PKG="release/KStudio-${VERSION}.pkg"
 pkgbuild --component "$APP" --install-location /Applications --identifier app.kulpdfstudio.editor --version "$VERSION" \
   ${PKG_SIGN_ID:+--sign "$PKG_SIGN_ID"} "$PKG"
 if [ -n "${NOTARY_PROFILE:-}" ]; then

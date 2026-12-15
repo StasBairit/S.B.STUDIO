@@ -1,4 +1,4 @@
-"""Самопроверка установленной программы: KulPDFStudio --selftest
+"""Самопроверка установленной программы: KStudio --selftest
 
 Работает без показа окна. Системные окна «Открыть/Сохранить» подменяются — возвращают заранее
 заданные пути во временной папке. Печать не запускает внешнюю программу. Пользовательские файлы
@@ -169,9 +169,14 @@ def run(window, tmp, src, scan):
         check("восстановление черновика", wait_for("state.doc && state.doc.name === 'договор после сбоя.pdf'")
               and not (fake / "x.pdf").exists())
 
-        asked = []
-        window.create_confirmation_dialog = lambda title, msg: (asked.append(msg), False)[1]
-        check("закрытие с изменениями спрашивает", desktop.on_closing() is False and asked)
+        n0 = len(desktop.ASKED_CLOSE)
+        t0 = time.time()
+        closed = desktop.on_closing()
+        check("закрытие с изменениями спрашивает (без зависания)",
+              closed is False and len(desktop.ASKED_CLOSE) > n0 and time.time() - t0 < 1
+              and wait_for("document.querySelector('#dlg') && document.querySelector('#dlg').open", 10),
+              f"{time.time() - t0:.2f} с")
+        js("document.querySelector('#dlg').close()")
 
         import urllib.error
         import urllib.request
@@ -187,12 +192,13 @@ def run(window, tmp, src, scan):
         logging.exception("selftest")
         check("исключение в самопроверке", False, repr(e))
     finally:
-        desktop.DIRTY["v"] = False
-        window.destroy()
+        # закрытие так же, как после «Закрыть без сохранения»: окно должно закрыться, программа — завершиться
+        desktop.DIRTY["v"] = True
+        desktop.Api().close_app()
 
 
 def run_all():
-    tmp = Path(tempfile.mkdtemp(prefix="kul-pdf-studio-selftest-"))
+    tmp = Path(tempfile.mkdtemp(prefix="k-studio-selftest-"))
     print(f"K STUDIO {server.VERSION} — самопроверка", flush=True)
     try:
         src, scan = make_files(tmp)

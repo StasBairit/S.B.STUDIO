@@ -1,0 +1,23 @@
+# RPM для РЕД ОС, ALT, Rocky/RHEL 9+, Fedora (собирается из готовой папки dist/KStudio)
+Name:           k-studio
+Obsoletes:      kul-pdf-studio
+Version:        @VERSION@
+Release:        1
+Summary:        K STUDIO — редактор PDF
+License:        Proprietary
+BuildArch:      x86_64
+AutoReqProv:    no
+Requires:       tesseract, tesseract-langpack-rus, nss, libxkbcommon-x11, xcb-util-cursor, xcb-util-wm, xcb-util-image, xcb-util-keysyms, xcb-util-renderutil, mesa-libEGL, mesa-libgbm, alsa-lib, fontconfig, xdg-utils
+%description
+Просмотр и редактирование PDF, распознавание сканов, экспорт в Word.
+%install
+mkdir -p %{buildroot}/opt %{buildroot}/usr/bin %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons/hicolor/512x512/apps
+cp -r %{_srcroot}/dist/KStudio %{buildroot}/opt/k-studio
+ln -s /opt/k-studio/KStudio %{buildroot}/usr/bin/k-studio
+cp %{_srcroot}/packaging/linux/k-studio.desktop %{buildroot}/usr/share/applications/
+cp %{_srcroot}/assets/icon.png %{buildroot}/usr/share/icons/hicolor/512x512/apps/k-studio.png
+%files
+/opt/k-studio
+/usr/bin/k-studio
+/usr/share/applications/k-studio.desktop
+/usr/share/icons/hicolor/512x512/apps/k-studio.png

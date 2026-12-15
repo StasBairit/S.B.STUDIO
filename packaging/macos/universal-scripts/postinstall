@@ -1,16 +1,17 @@
 #!/bin/sh
 # Ставит в «Программы» версию под процессор этого Mac: Apple Silicon или Intel.
-SRC="/Library/Application Support/KulPDFStudio/.install"
-APP="/Applications/Kul.PDF.STUDIO.app"
+SRC="/Library/Application Support/KStudio/.install"
+APP="/Applications/K STUDIO.app"
 if [ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then A=arm64; else A=x86_64; fi
 [ -n "$KUL_FORCE_ARCH" ] && A="$KUL_FORCE_ARCH"
-if [ ! -d "$SRC/$A/Kul.PDF.STUDIO.app" ]; then
-  echo "Kul.PDF.STUDIO: нет версии для $A" >&2
+if [ ! -d "$SRC/$A/K STUDIO.app" ]; then
+  echo "K STUDIO: нет версии для $A" >&2
   exit 1
 fi
 rm -rf "$APP"
-/usr/bin/ditto "$SRC/$A/Kul.PDF.STUDIO.app" "$APP"
+rm -rf "/Applications/Kul.PDF.STUDIO.app"  # прежнее название программы
+/usr/bin/ditto "$SRC/$A/K STUDIO.app" "$APP"
 rm -rf "$SRC"
 /usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
-echo "Kul.PDF.STUDIO: установлена версия для $A"
+echo "K STUDIO: установлена версия для $A"
 exit 0

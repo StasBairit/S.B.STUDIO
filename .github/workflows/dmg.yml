@@ -24,35 +24,35 @@ jobs:
         run: |
           mkdir -p stage
           VER="${{ inputs.tag }}"; VER="${VER#v}"
-          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n kul-pdf-studio-macos-15 -D dl-arm
-          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n kul-pdf-studio-macos-15-intel -D dl-intel
+          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n k-studio-macos-15 -D dl-arm
+          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n k-studio-macos-15-intel -D dl-intel
           cp dl-arm/*-arm64.pkg dl-intel/*-x86_64.pkg stage/
           ls -la stage
       - name: Общий установщик для любых Mac (сам выбирает Intel или Apple Silicon)
         run: |
           VER="${{ inputs.tag }}"; VER="${VER#v}"
-          R="root/Library/Application Support/KulPDFStudio/.install"
+          R="root/Library/Application Support/KStudio/.install"
           for a in arm64 x86_64; do
-            pkgutil --expand-full "stage/KulPDFStudio-$VER-$a.pkg" "x-$a"
+            pkgutil --expand-full "stage/KStudio-$VER-$a.pkg" "x-$a"
             mkdir -p "$R/$a"
-            ditto "x-$a/Payload/Kul.PDF.STUDIO.app" "$R/$a/Kul.PDF.STUDIO.app"
-            file "$R/$a/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio"
+            ditto "x-$a/Payload/K STUDIO.app" "$R/$a/K STUDIO.app"
+            file "$R/$a/K STUDIO.app/Contents/MacOS/KStudio"
           done
           pkgbuild --root root --scripts packaging/macos/universal-scripts --install-location / \
-            --identifier app.kulpdfstudio.installer --version "$VER" "KulPDFStudio-$VER-macOS.pkg"
-          ls -la KulPDFStudio-*-macOS.pkg
+            --identifier app.kulpdfstudio.installer --version "$VER" "KStudio-$VER-macOS.pkg"
+          ls -la KStudio-*-macOS.pkg
       - name: Проверка общего установщика на Apple Silicon
         run: |
           VER="${{ inputs.tag }}"; VER="${VER#v}"
-          sudo rm -rf /Applications/Kul.PDF.STUDIO.app
-          sudo installer -pkg "KulPDFStudio-$VER-macOS.pkg" -target / | grep -v "Registering\|^#"
-          file /Applications/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio | tee arch.txt
+          sudo rm -rf "/Applications/K STUDIO.app" "/Applications/Kul.PDF.STUDIO.app"
+          sudo installer -pkg "KStudio-$VER-macOS.pkg" -target / | grep -v "Registering\|^#"
+          file "/Applications/K STUDIO.app/Contents/MacOS/KStudio" | tee arch.txt
           grep -q "arm64" arch.txt
-          /Applications/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio --selftest
+          "/Applications/K STUDIO.app/Contents/MacOS/KStudio" --selftest
       - uses: actions/upload-artifact@v4
         with:
           name: mac-universal-pkg
-          path: KulPDFStudio-*-macOS.pkg
+          path: KStudio-*-macOS.pkg
 
   test-intel:
     needs: dmg
@@ -64,10 +64,10 @@ jobs:
           name: mac-universal-pkg
       - name: Проверка общего установщика на Intel
         run: |
-          sudo installer -pkg KulPDFStudio-*-macOS.pkg -target / | grep -v "Registering\|^#"
-          file /Applications/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio | tee arch.txt
+          sudo installer -pkg KStudio-*-macOS.pkg -target / | grep -v "Registering\|^#"
+          file "/Applications/K STUDIO.app/Contents/MacOS/KStudio" | tee arch.txt
           grep -q "x86_64" arch.txt
-          /Applications/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio --selftest
+          "/Applications/K STUDIO.app/Contents/MacOS/KStudio" --selftest
 
   publish:
     needs: [dmg, test-intel]
@@ -84,8 +84,8 @@ jobs:
         run: |
           VER="${{ inputs.tag }}"; VER="${VER#v}"
           rm -rf dmg && mkdir dmg
-          cp "KulPDFStudio-$VER-macOS.pkg" "dmg/Установить Kul.PDF.STUDIO.pkg"
+          cp "KStudio-$VER-macOS.pkg" "dmg/Установить K STUDIO.pkg"
           cp packaging/macos/ПРОЧТИТЕ.txt dmg/
-          hdiutil create -volname "Kul.PDF.STUDIO $VER" -srcfolder dmg -fs HFS+ -format UDZO -ov "KulPDFStudio-$VER-macOS.dmg"
-          hdiutil verify "KulPDFStudio-$VER-macOS.dmg"
-          gh release upload "${{ inputs.tag }}" "KulPDFStudio-$VER-macOS.dmg" "KulPDFStudio-$VER-macOS.pkg" --repo "$GITHUB_REPOSITORY" --clobber
+          hdiutil create -volname "K STUDIO $VER" -srcfolder dmg -fs HFS+ -format UDZO -ov "KStudio-$VER-macOS.dmg"
+          hdiutil verify "KStudio-$VER-macOS.dmg"
+          gh release upload "${{ inputs.tag }}" "KStudio-$VER-macOS.dmg" "KStudio-$VER-macOS.pkg" --repo "$GITHUB_REPOSITORY" --clobber

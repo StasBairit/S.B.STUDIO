@@ -1,12 +1,12 @@
-"""Kul.PDF.STUDIO — настольное приложение (Windows, macOS, Linux).
+"""K STUDIO — настольное приложение (Windows, macOS, Linux).
 
 Внутри работает тот же редактор, но:
   * окно приложения вместо браузера (системный движок: WebView2 / WebKit / Qt WebEngine);
   * сервер слушает только 127.0.0.1 на случайном порту и отвечает лишь своему окну (секретный токен);
   * «Открыть», «Сохранить», «Сохранить как» — системные окна, файл сохраняется на место;
-  * PDF можно передать при запуске: KulPDFStudio файл.pdf («Открыть с помощью…»);
+  * PDF можно передать при запуске: KStudio файл.pdf («Открыть с помощью…»);
   * журнал ошибок и автосохранение черновиков: после сбоя документ можно восстановить;
-  * KulPDFStudio --selftest — самопроверка установленной программы (без показа окна).
+  * KStudio --selftest — самопроверка установленной программы (без показа окна).
 """
 import json
 import logging
@@ -32,18 +32,18 @@ def data_dir():
         base = Path.home() / "Library/Application Support"
     else:
         base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    d = base / "KulPDFStudio"
+    d = base / "KStudio"
     try:
         d.mkdir(parents=True, exist_ok=True)
     except OSError:  # домашняя папка недоступна для записи — работаем во временной
         import tempfile
-        d = Path(tempfile.gettempdir()) / f"KulPDFStudio-{os.getpid()}"
+        d = Path(tempfile.gettempdir()) / f"KStudio-{os.getpid()}"
         d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 DATA = data_dir()
-LOG_FILE = DATA / "logs" / "kul-pdf-studio.log"
+LOG_FILE = DATA / "logs" / "k-studio.log"
 
 
 def setup_logging():
@@ -148,6 +148,10 @@ def find_recovery():
 class Api:
     """Мост для страницы: window.pywebview.api.*"""
 
+    def close_app(self):
+        """Пользователь подтвердил закрытие без сохранения."""
+        threading.Thread(target=_close_now, daemon=True).start()
+
     def open_dialog(self):
         r = window.create_file_dialog(webview.FileDialog.OPEN, file_types=("PDF (*.pdf)", "Все файлы (*.*)"))
         return r[0] if r else None
@@ -196,13 +200,32 @@ def preopen(argv):
 
 
 def on_closing():
-    """Не закрывать молча, если есть несохранённые изменения."""
+    """Не закрывать молча, если есть несохранённые изменения.
+    Вопрос задаём окном внутри программы и не ждём ответа здесь: системный диалог, вызванный
+    из обработчика закрытия, на macOS ждёт сам себя — окно зависало."""
     if not DIRTY["v"]:
         return True
-    ok = window.create_confirmation_dialog(APP, "Есть несохранённые изменения. Закрыть без сохранения?")
-    if ok:
-        DIRTY["v"] = False  # пользователь сам отказался от изменений — черновик не нужен
-    return ok
+    ASKED_CLOSE.append(time.time())
+    threading.Thread(target=_ask_close, daemon=True).start()
+    return False
+
+
+ASKED_CLOSE = []
+
+
+def _ask_close():
+    try:
+        window.evaluate_js("askCloseApp()")
+    except Exception:
+        logging.exception("вопрос о закрытии")
+
+
+def _close_now():
+    DIRTY["v"] = False  # пользователь сам отказался от изменений — черновик не нужен
+    try:
+        window.destroy()
+    except Exception:
+        logging.exception("закрытие окна")
 
 
 def fatal(msg):
@@ -256,7 +279,10 @@ def main(on_start=None):
               + ("Установите Microsoft Edge WebView2 Runtime." if sys.platform.startswith("win") else ""))
         return 2
     finally:
-        srv.shutdown()
+        # не ждать дольше 2 секунд: если идёт распознавание или экспорт, сервер остановится вместе с программой
+        t = threading.Thread(target=srv.shutdown, daemon=True)
+        t.start()
+        t.join(2)
         if not DIRTY["v"] or SELFTEST:
             shutil.rmtree(REC_DIR, ignore_errors=True)  # нормальное закрытие — черновики не нужны
     logging.info("Выход")
@@ -269,12 +295,19 @@ def entry():
         import selftest
         return selftest.run_all()
     try:
-        return main()
-    except SystemExit:
-        raise
+        code = main()
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 0
     except Exception:
         fatal(traceback.format_exc(limit=5))
-        return 1
+        code = 1
+    # окно закрыто — завершаем процесс сразу, не дожидаясь фоновых задач (иначе программа «висит» в Dock / диспетчере)
+    logging.shutdown()
+    try:
+        sys.stdout.flush(); sys.stderr.flush()
+    except Exception:
+        pass
+    os._exit(code or 0)
 
 
 if __name__ == "__main__":

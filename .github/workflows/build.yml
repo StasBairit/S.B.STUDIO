@@ -1,4 +1,4 @@
-# Сборка установщиков Kul.PDF.STUDIO для Windows и macOS + проверка на Linux.
+# Сборка установщиков K STUDIO для Windows и macOS + проверка на Linux.
 # Запуск: вручную (Actions → Build → Run workflow) или по тегу v1.2.3.
 # Пакет для Linux собирается локально (packaging/linux/build.sh) — там нужна сборка на старом glibc.
 name: Build
@@ -41,16 +41,16 @@ jobs:
           VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: kul-pdf-studio-windows
+          name: k-studio-windows
           path: release/*
       - name: Самопроверка собранной программы
         timeout-minutes: 6
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\KulPDFStudio\KulPDFStudio.exe" -ArgumentList "--selftest" -PassThru -NoNewWindow
+          $p = Start-Process -FilePath "dist\KStudio\KStudio.exe" -ArgumentList "--selftest" -PassThru -NoNewWindow
           $done = $p.WaitForExit(300000)
-          $d = Join-Path $env:LOCALAPPDATA "KulPDFStudio"
-          foreach ($f in "selftest.txt", "logs\kul-pdf-studio.log") { if (Test-Path "$d\$f") { Write-Host "== $f"; Get-Content "$d\$f" -Tail 60 } }
+          $d = Join-Path $env:LOCALAPPDATA "KStudio"
+          foreach ($f in "selftest.txt", "logs\k-studio.log") { if (Test-Path "$d\$f") { Write-Host "== $f"; Get-Content "$d\$f" -Tail 60 } }
           if (-not $done) { $p.Kill(); Write-Host "Самопроверка не закончилась за 5 минут"; exit 1 }
           exit $p.ExitCode
 
@@ -91,8 +91,8 @@ jobs:
         run: cd release && for f in *.pkg; do mv "$f" "${f%.pkg}-$(uname -m).pkg"; done
       - uses: actions/upload-artifact@v4
         with:
-          name: kul-pdf-studio-${{ matrix.os }}
+          name: k-studio-${{ matrix.os }}
           path: release/*
       - name: Самопроверка собранной программы
         timeout-minutes: 6
-        run: '"dist/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio" --selftest'
+        run: '"dist/K STUDIO.app/Contents/MacOS/KStudio" --selftest'

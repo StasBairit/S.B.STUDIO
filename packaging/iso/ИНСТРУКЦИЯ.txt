@@ -1,4 +1,4 @@
-Kul.PDF.STUDIO 1.0.0 — установочный диск
+K STUDIO 1.0.0 — установочный диск
 ====================================
 
 Редактор PDF: просмотр, правка текста (в том числе сканов), комментарии, подписи и штампы,
@@ -10,8 +10,8 @@ Kul.PDF.STUDIO 1.0.0 — установочный диск
 СОСТАВ ДИСКА
 ------------
   linux/      пакеты для Linux (.deb; архив .tar.xz)
-  windows/    установщик для Windows 10/11 (KulPDFStudio-1.0.0-Setup.exe) — см. «Windows» ниже
-  macos/      установщик для любых Mac (Установить Kul.PDF.STUDIO.pkg) — см. «macOS» ниже
+  windows/    установщик для Windows 10/11 (KStudio-1.0.0-Setup.exe) — см. «Windows» ниже
+  macos/      установщик для любых Mac (Установить K STUDIO.pkg) — см. «macOS» ниже
   install-linux.sh   установка на Linux одной командой
   ИНСТРУКЦИЯ.txt     этот файл
 
@@ -22,9 +22,9 @@ LINUX
 РЕД ОС 8, ALT p11, Rocky/RHEL 9+, Fedora 36+. Нужна 64-битная система (x86_64).
 
   Установка:           sudo sh /media/…/install-linux.sh
-  Или вручную:         sudo apt install ./linux/kul-pdf-studio_1.0.0_amd64.deb
-  Удаление:            sudo apt remove kul-pdf-studio
-  Запуск:              меню приложений → «Kul.PDF.STUDIO», или команда  kul-pdf-studio  файл.pdf
+  Или вручную:         sudo apt install ./linux/k-studio_1.0.0_amd64.deb
+  Удаление:            sudo apt remove k-studio
+  Запуск:              меню приложений → «K STUDIO», или команда  k-studio  файл.pdf
 
 Менеджер пакетов сам поставит нужное: распознавание текста (tesseract-ocr с русским языком)
 и системные библиотеки. Для этого на компьютере должен быть доступен репозиторий
@@ -34,11 +34,11 @@ LINUX
 
 WINDOWS 10/11 (64-бит)
 ----------------------
-  Обычная установка:   запустить KulPDFStudio-1.0.0-Setup.exe
+  Обычная установка:   запустить KStudio-1.0.0-Setup.exe
   Тихая установка (GPO, SCCM, Intune, образ):
-      KulPDFStudio-1.0.0-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+      KStudio-1.0.0-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
   Сделать программой по умолчанию для PDF:  добавить  /TASKS="assoc"
-  Удаление:  "C:\Program Files\Kul.PDF.STUDIO\unins000.exe" /VERYSILENT
+  Удаление:  "C:\Program Files\K STUDIO\unins000.exe" /VERYSILENT
 
 Нужен Microsoft Edge WebView2 Runtime — он уже есть в Windows 11 и в обновлённой Windows 10.
 Если его нет, программа сообщит об этом при запуске. Распознавание текста встроено.
@@ -47,8 +47,8 @@ WINDOWS 10/11 (64-бит)
 macOS: Intel (macOS 13+) и Apple M1–M4 (macOS 14+)
 --------------------------------------------------
 Один установщик для всех Mac: сам определяет процессор и ставит нужную версию.
-  Установка:           открыть «Установить Kul.PDF.STUDIO.pkg», или
-                       sudo installer -pkg "Установить Kul.PDF.STUDIO.pkg" -target /
+  Установка:           открыть «Установить K STUDIO.pkg», или
+                       sudo installer -pkg "Установить K STUDIO.pkg" -target /
   Массово:             загрузить .pkg в Jamf / Kandji / Intune как пакет.
 Программа ставится в «Программы». Распознавание текста встроено.
 Установщик не подписан Apple: при ручной установке Mac попросит подтвердить
@@ -58,9 +58,9 @@ macOS: Intel (macOS 13+) и Apple M1–M4 (macOS 14+)
 ПРОВЕРКА ПОСЛЕ УСТАНОВКИ
 ------------------------
 Программа умеет проверять сама себя (без показа окна, ваши файлы не трогает):
-  Linux:    /opt/kul-pdf-studio/KulPDFStudio --selftest
-  Windows:  "C:\Program Files\Kul.PDF.STUDIO\KulPDFStudio.exe" --selftest
-  macOS:    "/Applications/Kul.PDF.STUDIO.app/Contents/MacOS/KulPDFStudio" --selftest
+  Linux:    /opt/k-studio/KStudio --selftest
+  Windows:  "C:\Program Files\K STUDIO\KStudio.exe" --selftest
+  macOS:    "/Applications/K STUDIO.app/Contents/MacOS/KStudio" --selftest
 В конце будет «ГОТОВО: все проверки пройдены» (код выхода 0) или список ошибок.
 Удобно запускать после развёртывания образа.
 
@@ -70,8 +70,8 @@ macOS: Intel (macOS 13+) и Apple M1–M4 (macOS 14+)
 * Программа закрылась аварийно или выключили свет — при следующем запуске она предложит
   восстановить несохранённый документ (черновик сохраняется раз в минуту).
 * Журнал ошибок: меню «Справка → Папка журнала ошибок», или
-    Windows:  %LOCALAPPDATA%\KulPDFStudio\logs\kul-pdf-studio.log
-    macOS:    ~/Library/Application Support/KulPDFStudio/logs/kul-pdf-studio.log
-    Linux:    ~/.local/share/KulPDFStudio/logs/kul-pdf-studio.log
+    Windows:  %LOCALAPPDATA%\KStudio\logs\k-studio.log
+    macOS:    ~/Library/Application Support/KStudio/logs/k-studio.log
+    Linux:    ~/.local/share/KStudio/logs/k-studio.log
   Этот файл нужно прислать в поддержку.
 * Если окно не открывается, программа покажет сообщение с причиной и путём к журналу.
