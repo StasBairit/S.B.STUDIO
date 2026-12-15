@@ -132,10 +132,14 @@ def run(window, tmp, src, scan):
         if real_startfile:
             server.os.startfile = lambda p: calls.append("print")
         js("printDoc()")
+        check("окно печати открывается", wait_for(
+            "document.querySelector('#dlg').open && (document.querySelector('#dlg h3') || {}).textContent === 'Печать'", 20))
+        js("document.querySelector('#dlg').close()")
+        js("api(`/api/${state.doc.id}/print`, {json: {}})")  # «Системная печать…»
         end = time.time() + 15
         while time.time() < end and "print" not in calls:
             time.sleep(0.3)
-        check("Печать", "print" in calls)
+        check("системная печать", "print" in calls)
         server.subprocess.Popen = real_popen
         if real_startfile:
             server.os.startfile = real_startfile

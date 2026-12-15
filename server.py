@@ -6,6 +6,7 @@ import base64
 import copy
 import io
 import logging
+import math
 import os
 import re
 import shutil
@@ -151,12 +152,14 @@ def snapshot(st, keep_ocr=False):
     st["rev"] = st.get("rev", 0) + 1
     if not keep_ocr:
         st["ocr"].clear()
+        st.pop("skew", None)
 
 
 def reload(st, data):
     st["doc"].close()
     st["doc"] = pymupdf.open(stream=data, filetype="pdf")
     st["ocr"].clear()
+    st.pop("skew", None)
 
 
 def info(doc_id):
@@ -557,7 +560,35 @@ def _page_words(st, pno):
     return {"scan": True, "items": st["ocr"][pno]}
 
 
-def write_text(page, origin, text, size, color, kind, upright=False):
+def scan_skew(st, pno):
+    """Наклон текста на скане, в градусах: >0 — строки опускаются вправо (скан повёрнут по часовой).
+    Ищем угол, при котором строки становятся строго горизонтальными (резче всего профиль строк)."""
+    cache = st.setdefault("skew", {})
+    if pno in cache:
+        return cache[pno]
+    ang = 0.0
+    try:
+        import numpy as np
+        from PIL import Image
+        pix = st["doc"][pno].get_pixmap(dpi=100)
+        im = Image.open(io.BytesIO(pix.tobytes("png"))).convert("L")
+        ink = im.point(lambda v: 255 if v < 150 else 0)
+        if np.asarray(ink).mean() > 0.3:  # почти пустая страница — наклон не определить
+            def score(a):
+                r = np.asarray(ink.rotate(a, resample=Image.NEAREST, fillcolor=0), dtype=np.float32).sum(axis=1)
+                return float(np.square(np.diff(r)).sum())
+            best = max((score(a), a) for a in [x * 0.5 for x in range(-12, 13)])[1]
+            best = max((score(a), a) for a in [best + x * 0.1 for x in range(-5, 6)])[1]
+            best = max((score(a), a) for a in [best + x * 0.02 for x in range(-5, 6)])[1]
+            # поворот картинки против часовой на best выпрямляет строки → текст наклонён по часовой на best
+            ang = round(best, 2) if abs(best) >= 0.25 else 0.0
+    except Exception:
+        logging.getLogger("k-studio").exception("наклон скана")
+    cache[pno] = ang
+    return ang
+
+
+def write_text(page, origin, text, size, color, kind, upright=False, skew=0.0):
     """origin — точка базовой линии в координатах PDF (без поворота).
     upright=True: текст ровно по экрану даже на повёрнутой странице (для вставки).
     upright=False: в том же направлении, что и исходный текст страницы (для правки)."""
@@ -574,7 +605,7 @@ def write_text(page, origin, text, size, color, kind, upright=False):
             pt = (disp + (0, i * size * 1.2)) * page.derotation_matrix
         else:
             pt = pymupdf.Point(origin) + (0, i * size * 1.2)
-        page.insert_text(pt, ln, fontsize=size, fontname=fname, color=hex_to_rgb(color), rotate=rot)
+        page.insert_text(pt, ln, fontsize=size, fontname=fname, color=hex_to_rgb(color), rotate=rot - skew)
 
 
 @app.get("/")
@@ -1140,17 +1171,25 @@ def api_edit(doc_id):
             mid = full
             if size < base_size * 0.7:
                 warning = f"Текст не помещался — шрифт уменьшен до {size:.1f} pt"
+        skew = scan_skew(st, pno)
+        tg = math.tan(math.radians(skew))
+        cx = (vrect.x0 + vrect.x1) / 2
+        # рамка наклонной строки выше на ширину × tg: базовая линия в середине строки выше нижнего края
+        base_mid = baseline - abs(vrect.width * tg) / 2 if skew and not j.get("wrapped") else baseline
+        on_line = lambda x, y: y + (x - cx) * tg  # noqa: E731 — базовая линия идёт под тем же углом, что текст
         snapshot(st, keep_ocr=True)
         page = st["doc"][pno]
         if cover.width > 0:
             page.draw_rect(from_view_rect(page, cover + (-1, -2, 1, 2)), color=None, fill=bg, overlay=True)
         if lines:
             for lx, ly, lt in lines:
-                write_text(page, from_view_point(page, (lx, ly)), lt, size, color, kind, upright=True)
+                ly2 = on_line(lx, ly - (baseline - base_mid)) if skew else ly
+                write_text(page, from_view_point(page, (lx, ly2)), lt, size, color, kind, upright=True, skew=skew)
             replace_ocr_lines(st, pno, j, full, lines, size, kind, color, nominal=base_size)
         else:
             if mid.strip():
-                write_text(page, from_view_point(page, (x0, baseline)), mid, size, color, kind, upright=True)
+                y = on_line(x0, base_mid) if skew else baseline
+                write_text(page, from_view_point(page, (x0, y)), mid, size, color, kind, upright=True, skew=skew)
             update_ocr_item(st, pno, j, text.strip(), cover, x0, mid, size, kind, color)
         res = info(doc_id)
         if warning:
