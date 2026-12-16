@@ -63,6 +63,17 @@ if (-not (Test-Path "$tess\tesseract.exe")) {
   Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata" -OutFile "$tess\tessdata\rus.traineddata"
 }
 
+Write-Host "== Microsoft Edge WebView2 (загрузчик для установщика)"
+# маленький онлайн-загрузчик Microsoft; установщик запускает его, только если WebView2 нет
+if (-not (Test-Path build\MicrosoftEdgeWebview2Setup.exe)) {
+  $wv2 = if ($env:WEBVIEW2_URL) { $env:WEBVIEW2_URL } else { "https://go.microsoft.com/fwlink/p/?LinkId=2124703" }
+  Invoke-WebRequest $wv2 -OutFile build\MicrosoftEdgeWebview2Setup.exe
+}
+$sig = Get-AuthenticodeSignature build\MicrosoftEdgeWebview2Setup.exe
+if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+  throw "Загрузчик WebView2 без действительной подписи Microsoft: $($sig.Status)"
+}
+
 Write-Host "== PyInstaller"
 .\.venv\Scripts\python -m PyInstaller packaging\k-studio.spec --distpath dist --workpath build\pyi --noconfirm --log-level WARN
 
@@ -72,9 +83,21 @@ try {
 
   Write-Host "== Установщик"
   New-Item -ItemType Directory -Force release | Out-Null
-  iscc /DAppVersion=$Version packaging\windows\k-studio.iss
+  $isccArgs = @("/DAppVersion=$Version")
+  if ($SignPfx) {
+    # Inno подписывает и установщик, и деинсталлятор (unins000.exe) — сам он вызовет эту команду
+    $isccArgs += "/DSignCmd"
+    # $q и $f подставляет сам Inno (кавычка и путь к файлу): кавычки внутри аргумента PowerShell 5 теряет
+    $isccArgs += '/Skstudio=$q' + $script:SignTool + '$q sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $q' + $SignPfx + '$q /p $q' + $env:WIN_SIGN_PASSWORD + '$q $f'
+  }
+  iscc @isccArgs packaging\windows\k-studio.iss
   if ($LASTEXITCODE -ne 0) { throw "Inno Setup завершился с ошибкой" }
-  Get-ChildItem release\*Setup.exe | ForEach-Object { Sign-File $_.FullName }
+  if ($SignPfx) {
+    Get-ChildItem release\*Setup.exe | ForEach-Object {
+      & $script:SignTool verify /pa $_.FullName | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "Подпись установщика не проходит проверку: $($_.Name)" }
+    }
+  }
   Get-ChildItem release
 } finally {
   if ($SignPfx -and (Test-Path $SignPfx)) { Remove-Item $SignPfx -Force }  # ключ не остаётся на диске

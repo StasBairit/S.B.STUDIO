@@ -24,6 +24,11 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 ChangesAssociations=yes
+#ifdef SignCmd
+; подпись установщика и деинсталлятора (build.ps1 передаёт /DSignCmd и /Skstudio=... при WIN_SIGN_PFX_B64)
+SignTool=kstudio
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
@@ -40,6 +45,8 @@ Type: filesandordirs; Name: "{commonprograms}\Kul.PDF.STUDIO"
 
 [Files]
 Source: "..\..\dist\KStudio\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+; окно программы рисует Microsoft Edge WebView2: в Windows 11 он есть, в Windows 10 бывает не установлен
+Source: "..\..\build\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView2
 
 [Icons]
 Name: "{group}\K STUDIO"; Filename: "{app}\KStudio.exe"
@@ -54,4 +61,37 @@ Root: HKLM; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; 
 Root: HKLM; Subkey: "Software\Classes\.pdf"; ValueType: string; ValueData: "KStudio.Document"; Tasks: assoc; Flags: uninsdeletevalue
 
 [Run]
+Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Установка Microsoft Edge WebView2 (нужен интернет)..."; Check: NeedsWebView2; Flags: waituntilterminated
 Filename: "{app}\KStudio.exe"; Description: "Запустить K STUDIO"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  WV2_KEY = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function WV2Version(Root: Integer; Key: String): String;
+begin
+  if not RegQueryStringValue(Root, Key, 'pv', Result) then Result := '';
+end;
+
+{ WebView2 установлен, если в реестре есть версия «pv» и она не 0.0.0.0 (проверка по документации Microsoft) }
+function NeedsWebView2: Boolean;
+var v: String;
+begin
+  v := WV2Version(HKLM32, 'SOFTWARE\' + WV2_KEY);
+  if (v = '') or (v = '0.0.0.0') then v := WV2Version(HKCU, 'Software\' + WV2_KEY);
+  Result := (v = '') or (v = '0.0.0.0');
+end;
+
+{ Удаление: черновики, журнал и настройки окна в %LOCALAPPDATA%\KStudio. Черновик может быть
+  несохранённой работой, поэтому спрашиваем; при тихом удалении (GPO, SCCM) данные оставляем. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var d: String;
+begin
+  if CurUninstallStep <> usPostUninstall then Exit;
+  d := ExpandConstant('{localappdata}\KStudio');
+  if UninstallSilent or not DirExists(d) then Exit;
+  if MsgBox('Удалить также настройки, журнал и черновики K STUDIO?' + #13#10 + d + #13#10#13#10 +
+            'Черновики — это несохранённые изменения документов. Если не уверены, нажмите «Нет».',
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    DelTree(d, True, True, True);
+end;
