@@ -1,4 +1,4 @@
-# Сборка K STUDIO для Windows 10/11 (x64): папка приложения + установщик (Inno Setup).
+# Сборка S.B.STUDIO для Windows 10/11 (x64): папка приложения + установщик (Inno Setup).
 # Нужны: Python 3.12 x64, Inno Setup 6 (iscc в PATH), интернет для скачивания Tesseract.
 # Запуск из корня проекта:  powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 $ErrorActionPreference = "Stop"

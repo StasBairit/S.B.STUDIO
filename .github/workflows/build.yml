@@ -1,4 +1,4 @@
-# Сборка установщиков K STUDIO для Windows и macOS + проверка на Linux.
+# Сборка установщиков S.B.STUDIO для Windows и macOS + проверка на Linux.
 # Запуск: вручную (Actions → Build → Run workflow) или по тегу v1.2.3.
 # Linux: пакеты .deb/.rpm на переносимом Python (python-build-standalone); ISO — из всех установщиков.
 name: Build
@@ -21,10 +21,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+      - name: Значки (нейтральный логотип S.B)
         shell: bash
-        env:
-          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
         run: python -m pip install -q pillow && python packaging/make_icons.py
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-rus libxcb-cursor0 libegl1 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libnss3 libasound2t64
       # pip самого окружения тоже проверяется pip-audit: старый pip раннера давал ложную тревогу
@@ -47,10 +45,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+      - name: Значки (нейтральный логотип S.B)
         shell: bash
-        env:
-          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
         run: python3 -m pip install -q --break-system-packages pillow && python3 packaging/make_icons.py
       - run: sudo apt-get update && sudo apt-get install -y rpm binutils
       - uses: astral-sh/setup-uv@v6
@@ -74,10 +70,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+      - name: Значки (нейтральный логотип S.B)
         shell: bash
-        env:
-          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
         run: python3 -m pip install -q --break-system-packages pillow && python3 packaging/make_icons.py
       - run: sudo apt-get update && sudo apt-get install -y xorriso
       - uses: actions/download-artifact@v4
@@ -109,10 +103,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+      - name: Значки (нейтральный логотип S.B)
         shell: bash
-        env:
-          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
         run: python -m pip install -q pillow && python packaging/make_icons.py
       - run: choco install innosetup tesseract -y --no-progress
       - run: powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
@@ -156,10 +148,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+      - name: Значки (нейтральный логотип S.B)
         shell: bash
-        env:
-          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
         run: python -m pip install -q pillow && python packaging/make_icons.py
       - name: Tesseract из conda-forge (Intel)
         if: ${{ matrix.conda }}
@@ -195,7 +185,7 @@ jobs:
           path: release/*
       - name: Самопроверка собранной программы
         timeout-minutes: 6
-        run: '"dist/K STUDIO.app/Contents/MacOS/KStudio" --selftest'
+        run: '"dist/S.B.STUDIO.app/Contents/MacOS/KStudio" --selftest'
       - name: Убрать связку ключей
         if: always()
         run: packaging/macos/ci-keychain.sh cleanup
