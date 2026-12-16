@@ -55,9 +55,12 @@ shasum -a 256 -c SHA256SUMS-macOS.txt                      # macOS
 Get-FileHash KStudio-1.0.0-Setup.exe -Algorithm SHA256     # Windows (PowerShell), сравнить с SHA256SUMS-windows.txt
 ```
 
+Бесплатная подпись (свой сертификат Windows и GPG): `packaging/signing/make-keys.sh`, подробно в `packaging/signing/README.md`.
+
 Подпись кода включается секретами репозитория, без них сборка идёт без подписи:
 - Windows: `WIN_SIGN_PFX_B64` (сертификат .pfx в base64) и `WIN_SIGN_PASSWORD`. Подписываются KStudio.exe, установщик и деинсталлятор.
 - macOS: `MAC_CERT_P12_B64` (.p12 с Developer ID Application и Developer ID Installer, в base64), `MAC_CERT_PASSWORD`, `MAC_SIGN_ID`, `MAC_PKG_SIGN_ID`. Нотаризация: `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`.
+- Linux и контрольные суммы всех систем: `GPG_PRIVATE_KEY_B64`, `GPG_PASSPHRASE` (подпись GPG).
 - Linux: контакт в пакете задаётся переменной репозитория `MAINTAINER` (`Имя <почта>`).
 
 ## Версия

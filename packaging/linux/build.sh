@@ -59,8 +59,13 @@ fi
 echo "== Архив"
 tar -C dist -cJf "release/k-studio-${VERSION}-linux-x86_64.tar.xz" KStudio
 
+echo "== Подпись GPG (если задан GPG_PRIVATE_KEY_B64)"
+# .rpm получает встроенную подпись (меняется файл), поэтому подпись — до контрольных сумм
+packaging/signing/gpg-sign.sh release/k-studio_*_amd64.deb release/k-studio-*-linux-x86_64.tar.xz $(ls release/*.rpm 2>/dev/null)
+
 echo "== Контрольные суммы"
 # пользователь сверяет: sha256sum -c SHA256SUMS-linux.txt
 (cd release && sha256sum k-studio_*_amd64.deb k-studio-*-linux-x86_64.tar.xz $(ls *.rpm 2>/dev/null) > SHA256SUMS-linux.txt)
+packaging/signing/gpg-sign.sh release/SHA256SUMS-linux.txt
 cat release/SHA256SUMS-linux.txt
 ls -lh release/

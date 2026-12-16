@@ -71,6 +71,20 @@ Mac попросит подтвердить («Системные настрой
   macOS:    "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" --selftest
 В конце будет «ГОТОВО: все проверки пройдены» (код выхода 0) или список ошибок.
 Подлинность файлов диска:  sha256sum -c SHA256SUMS  (Linux)  или  shasum -a 256 -c SHA256SUMS  (macOS).
+
+
+ПОДПИСЬ
+-------
+Windows: установщик подписан сертификатом windows\KStudio-codesign.cer. Чтобы Windows не
+  предупреждала, добавьте его в доверенные (через GPO для всей организации, или на одном ПК
+  от имени администратора):
+      certutil -addstore Root windows\KStudio-codesign.cer
+      certutil -addstore TrustedPublisher windows\KStudio-codesign.cer
+Linux: пакеты подписаны GPG, ключ — KStudio-signing-key.asc:
+      gpg --import KStudio-signing-key.asc && gpg --verify linux/k-studio_@VERSION@_amd64.deb.asc linux/k-studio_@VERSION@_amd64.deb
+      sudo rpm --import KStudio-signing-key.asc && rpm -K linux/k-studio-*.rpm
+macOS: без предупреждений — через MDM, или после установки:
+      sudo xattr -dr com.apple.quarantine "/Applications/K STUDIO.app"
 Удобно запускать после развёртывания образа.
 
 

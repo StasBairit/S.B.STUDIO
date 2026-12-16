@@ -29,7 +29,20 @@ if ($env:WIN_SIGN_PFX_B64) {
   $tmpDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
   $SignPfx = Join-Path $tmpDir "k-studio-sign.pfx"
   [IO.File]::WriteAllBytes($SignPfx, [Convert]::FromBase64String($env:WIN_SIGN_PFX_B64))
-  Write-Host "== Подпись кода включена ($script:SignTool)"
+  $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($SignPfx, $env:WIN_SIGN_PASSWORD)
+  Write-Host "== Подпись кода включена: $($cert.Subject), до $($cert.NotAfter.ToString('yyyy-MM-dd')) ($script:SignTool)"
+  # публичная часть сертификата — для пользователей и GPO (не секрет)
+  New-Item -ItemType Directory -Force release | Out-Null
+  [IO.File]::WriteAllBytes("release\KStudio-codesign.cer", $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+  if ($cert.Subject -eq $cert.Issuer) {
+    # свой (бесплатный) сертификат: доверяем ему на машине сборки так же, как GPO сделает на компьютерах
+    # организации, иначе «signtool verify» не пройдёт. На чужих компьютерах SmartScreen предупредит.
+    Write-Host "   свой сертификат: добавляю в доверенные на машине сборки"
+    foreach ($store in "Root", "TrustedPublisher") {
+      $s = New-Object System.Security.Cryptography.X509Certificates.X509Store($store, "LocalMachine")
+      $s.Open("ReadWrite"); $s.Add($cert); $s.Close()
+    }
+  }
 } else {
   Write-Host "== Подпись кода выключена: нет WIN_SIGN_PFX_B64"
 }

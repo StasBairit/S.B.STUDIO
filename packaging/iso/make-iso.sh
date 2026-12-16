@@ -12,6 +12,10 @@ cp release/*.rpm "$S/linux/" 2>/dev/null || true
 cp release/*Setup.exe "$S/windows/" 2>/dev/null || echo "Установщик Windows появится после сборки на Windows." > "$S/windows/ПРОЧТИТЕ.txt"
 # автономный WebView2 для компьютеров без интернета (если положили в release/)
 cp release/MicrosoftEdgeWebView2RuntimeInstallerX64.exe "$S/windows/" 2>/dev/null || true
+# подписи: сертификат Windows для GPO, ключ GPG и подписи .asc
+cp release/KStudio-codesign.cer "$S/windows/" 2>/dev/null || true
+cp release/KStudio-signing-key.asc "$S/" 2>/dev/null || true
+cp release/k-studio*.asc "$S/linux/" 2>/dev/null || true
 # для Mac — один общий установщик (сам выбирает Intel или Apple Silicon)
 if ls release/*-macOS.pkg >/dev/null 2>&1; then
   cp release/*-macOS.pkg "$S/macos/Установить S.B.STUDIO.pkg"
