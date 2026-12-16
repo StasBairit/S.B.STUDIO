@@ -27,7 +27,8 @@ jobs:
           LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
         run: python -m pip install -q pillow && python packaging/make_icons.py
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-rus libxcb-cursor0 libegl1 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libnss3 libasound2t64
-      - run: python -m venv .venv && .venv/bin/pip install -q -r requirements-desktop.txt
+      # pip самого окружения тоже проверяется pip-audit: старый pip раннера давал ложную тревогу
+      - run: python -m venv .venv && .venv/bin/pip install -q --upgrade pip && .venv/bin/pip install -q -r requirements-desktop.txt
       - name: Уязвимости в зависимостях (CVE) — сборка падает, если найдены
         run: .venv/bin/pip install -q pip-audit && .venv/bin/pip-audit --progress-spinner off
       - name: Самопроверка

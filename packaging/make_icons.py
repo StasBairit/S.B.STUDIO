@@ -9,6 +9,7 @@
 import base64
 import io
 import os
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -29,6 +30,8 @@ def load_logo():
 
 
 def main():
+    # консоль Windows в CI — cp1252: русский текст ронял скрипт
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     logo, origin = load_logo()
     (ROOT / "assets").mkdir(exist_ok=True)
     big = logo.resize((1024, 1024), Image.LANCZOS).filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
