@@ -9,10 +9,12 @@ K STUDIO @VERSION@ — установочный диск
 
 СОСТАВ ДИСКА
 ------------
-  linux/      пакеты для Linux (.deb; архив .tar.xz)
+  linux/      пакеты для Linux (.deb, .rpm; архив .tar.xz)
   windows/    установщик для Windows 10/11 (KStudio-@VERSION@-Setup.exe) — см. «Windows» ниже
   macos/      установщик для любых Mac (Установить K STUDIO.pkg) — см. «macOS» ниже
   install-linux.sh   установка на Linux одной командой
+  install-windows.cmd  установка на Windows одной командой
+  SHA256SUMS         контрольные суммы файлов диска
   ИНСТРУКЦИЯ.txt     этот файл
 
 
@@ -35,13 +37,18 @@ LINUX
 WINDOWS 10/11 (64-бит)
 ----------------------
   Обычная установка:   запустить KStudio-@VERSION@-Setup.exe
-  Тихая установка (GPO, SCCM, Intune, образ):
-      KStudio-@VERSION@-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+  Тихая установка одной командой (от имени администратора, с проверкой после установки):
+      install-windows.cmd
+  Или вручную (GPO, SCCM, Intune, образ):
+      KStudio-@VERSION@-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS
   Сделать программой по умолчанию для PDF:  добавить  /TASKS="assoc"
   Удаление:  "C:\Program Files\K STUDIO\unins000.exe" /VERYSILENT
 
 Нужен Microsoft Edge WebView2 Runtime — он уже есть в Windows 11 и в обновлённой Windows 10.
-Если его нет, программа сообщит об этом при запуске. Распознавание текста встроено.
+Если его нет, установщик скачает и поставит его сам (нужен интернет). Без интернета положите
+в папку windows\ автономный установщик MicrosoftEdgeWebView2RuntimeInstallerX64.exe
+с сайта Microsoft и запустите install-windows.cmd. Распознавание текста встроено.
+При удалении программа спросит, удалять ли настройки и черновики (при тихом удалении — оставляет).
 
 
 macOS: Intel (macOS 13+) и Apple M1–M4 (macOS 14+)
@@ -51,8 +58,9 @@ macOS: Intel (macOS 13+) и Apple M1–M4 (macOS 14+)
                        sudo installer -pkg "Установить K STUDIO.pkg" -target /
   Массово:             загрузить .pkg в Jamf / Kandji / Intune как пакет.
 Программа ставится в «Программы». Распознавание текста встроено.
-Установщик не подписан Apple: при ручной установке Mac попросит подтвердить
-(«Системные настройки → Конфиденциальность и безопасность → Всё равно открыть»).
+Если установщик не подписан Apple (сборка без сертификата Developer ID), при ручной установке
+Mac попросит подтвердить («Системные настройки → Конфиденциальность и безопасность →
+Всё равно открыть»).
 
 
 ПРОВЕРКА ПОСЛЕ УСТАНОВКИ
@@ -62,6 +70,7 @@ macOS: Intel (macOS 13+) и Apple M1–M4 (macOS 14+)
   Windows:  "C:\Program Files\K STUDIO\KStudio.exe" --selftest
   macOS:    "/Applications/K STUDIO.app/Contents/MacOS/KStudio" --selftest
 В конце будет «ГОТОВО: все проверки пройдены» (код выхода 0) или список ошибок.
+Подлинность файлов диска:  sha256sum -c SHA256SUMS  (Linux)  или  shasum -a 256 -c SHA256SUMS  (macOS).
 Удобно запускать после развёртывания образа.
 
 

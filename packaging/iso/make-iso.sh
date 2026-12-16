@@ -6,10 +6,12 @@ VERSION=$(python3 packaging/set_version.py)
 S=build/iso
 rm -rf "$S" && mkdir -p "$S/linux" "$S/windows" "$S/macos"
 sed "s/@VERSION@/$VERSION/g" packaging/iso/ИНСТРУКЦИЯ.txt > "$S/ИНСТРУКЦИЯ.txt"
-cp packaging/iso/install-linux.sh "$S/"
+cp packaging/iso/install-linux.sh packaging/iso/install-windows.cmd "$S/"
 cp release/k-studio_*_amd64.deb release/k-studio-*-linux-x86_64.tar.xz "$S/linux/"
 cp release/*.rpm "$S/linux/" 2>/dev/null || true
 cp release/*Setup.exe "$S/windows/" 2>/dev/null || echo "Установщик Windows появится после сборки на Windows." > "$S/windows/ПРОЧТИТЕ.txt"
+# автономный WebView2 для компьютеров без интернета (если положили в release/)
+cp release/MicrosoftEdgeWebView2RuntimeInstallerX64.exe "$S/windows/" 2>/dev/null || true
 # для Mac — один общий установщик (сам выбирает Intel или Apple Silicon)
 if ls release/*-macOS.pkg >/dev/null 2>&1; then
   cp release/*-macOS.pkg "$S/macos/Установить K STUDIO.pkg"
