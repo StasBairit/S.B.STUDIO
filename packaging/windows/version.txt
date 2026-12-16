@@ -4,10 +4,10 @@ VSVersionInfo(
                     fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('041904B0', [
-      StringStruct('CompanyName', 'K STUDIO'),
-      StringStruct('FileDescription', 'K STUDIO — редактор PDF'),
+      StringStruct('CompanyName', 'S.B.STUDIO'),
+      StringStruct('FileDescription', 'S.B.STUDIO — редактор PDF'),
       StringStruct('FileVersion', '@VERSION@'),
-      StringStruct('ProductName', 'K STUDIO'),
+      StringStruct('ProductName', 'S.B.STUDIO'),
       StringStruct('ProductVersion', '@VERSION@')])]),
     VarFileInfo([VarStruct('Translation', [0x0419, 1200])])
   ]

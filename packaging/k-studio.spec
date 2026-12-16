@@ -1,4 +1,4 @@
-# PyInstaller: одна папка с приложением K STUDIO (Windows / macOS / Linux).
+# PyInstaller: одна папка с приложением S.B.STUDIO (Windows / macOS / Linux).
 # Перед сборкой скрипт ОС кладёт Tesseract в build/tesseract/ (программа + tessdata rus, eng, osd).
 import re
 import sys
@@ -103,7 +103,7 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="KStudio", console=Fal
           version=str(win_version) if win_version else None)
 coll = COLLECT(exe, a.binaries, a.datas, name="KStudio")
 if IS_MAC:
-    app = BUNDLE(coll, name="K STUDIO.app", icon=icon, bundle_identifier="app.kulpdfstudio.editor",
+    app = BUNDLE(coll, name="S.B.STUDIO.app", icon=icon, bundle_identifier="app.kulpdfstudio.editor",
                  info_plist={
                      "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION, "NSHighResolutionCapable": True,
                      "CFBundleDocumentTypes": [{"CFBundleTypeName": "PDF", "CFBundleTypeRole": "Editor",

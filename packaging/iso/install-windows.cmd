@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-rem Установка K STUDIO на Windows с этого диска — тихо, без вопросов (GPO, SCCM, Intune, образ).
+rem Установка S.B.STUDIO на Windows с этого диска — тихо, без вопросов (GPO, SCCM, Intune, образ).
 rem Запуск: от имени администратора  install-windows.cmd  [доп. ключи установщика, например /TASKS="assoc"]
 rem Без интернета: положите в папку windows\ автономный установщик WebView2
 rem   MicrosoftEdgeWebView2RuntimeInstallerX64.exe (с сайта Microsoft) — скрипт поставит его сам.
@@ -36,10 +36,10 @@ if errorlevel 1 (
 )
 
 echo Проверка установленной программы...
-start "" /wait "%ProgramFiles%\K STUDIO\KStudio.exe" --selftest
+start "" /wait "%ProgramFiles%\S.B.STUDIO\KStudio.exe" --selftest
 if errorlevel 1 (
   echo Установлен, но самопроверка нашла ошибки. Журнал: %LOCALAPPDATA%\KStudio\selftest.txt
   exit /b 2
 )
-echo K STUDIO установлен и работает.
+echo S.B.STUDIO установлен и работает.
 exit /b 0

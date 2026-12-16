@@ -1,18 +1,18 @@
-; Установщик K STUDIO (Inno Setup 6).
+; Установщик S.B.STUDIO (Inno Setup 6).
 ; Тихая установка для GPO/SCCM/Intune/образов:  KStudio-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS
-; Тихое удаление:  "C:\Program Files\K STUDIO\unins000.exe" /VERYSILENT
+; Тихое удаление:  "C:\Program Files\S.B.STUDIO\unins000.exe" /VERYSILENT
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
 [Setup]
 AppId={{6F3E2C1A-9B7D-4E5F-A1C2-KULPDFSTUDIO01}
-AppName=K STUDIO
+AppName=S.B.STUDIO
 AppVersion={#AppVersion}
-AppPublisher=K STUDIO
-DefaultDirName={autopf}\K STUDIO
+AppPublisher=S.B.STUDIO
+DefaultDirName={autopf}\S.B.STUDIO
 UsePreviousAppDir=no
 UsePreviousGroup=no
-DefaultGroupName=K STUDIO
+DefaultGroupName=S.B.STUDIO
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -35,7 +35,7 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Ярлык на Рабочем столе"; Flags: checkedonce
-Name: "assoc"; Description: "Открывать PDF-файлы в K STUDIO по умолчанию"; Flags: unchecked
+Name: "assoc"; Description: "Открывать PDF-файлы в S.B.STUDIO по умолчанию"; Flags: unchecked
 
 [InstallDelete]
 ; прежнее название программы (Kul.PDF.STUDIO): убрать старую папку и ярлыки
@@ -49,8 +49,8 @@ Source: "..\..\dist\KStudio\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreve
 Source: "..\..\build\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView2
 
 [Icons]
-Name: "{group}\K STUDIO"; Filename: "{app}\KStudio.exe"
-Name: "{commondesktop}\K STUDIO"; Filename: "{app}\KStudio.exe"; Tasks: desktopicon
+Name: "{group}\S.B.STUDIO"; Filename: "{app}\KStudio.exe"
+Name: "{commondesktop}\S.B.STUDIO"; Filename: "{app}\KStudio.exe"; Tasks: desktopicon
 
 [Registry]
 ; «Открыть с помощью» — всегда; «по умолчанию» — только если выбрано
@@ -62,7 +62,7 @@ Root: HKLM; Subkey: "Software\Classes\.pdf"; ValueType: string; ValueData: "KStu
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Установка Microsoft Edge WebView2 (нужен интернет)..."; Check: NeedsWebView2; Flags: waituntilterminated
-Filename: "{app}\KStudio.exe"; Description: "Запустить K STUDIO"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\KStudio.exe"; Description: "Запустить S.B.STUDIO"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const
@@ -90,7 +90,7 @@ begin
   if CurUninstallStep <> usPostUninstall then Exit;
   d := ExpandConstant('{localappdata}\KStudio');
   if UninstallSilent or not DirExists(d) then Exit;
-  if MsgBox('Удалить также настройки, журнал и черновики K STUDIO?' + #13#10 + d + #13#10#13#10 +
+  if MsgBox('Удалить также настройки, журнал и черновики S.B.STUDIO?' + #13#10 + d + #13#10#13#10 +
             'Черновики — это несохранённые изменения документов. Если не уверены, нажмите «Нет».',
             mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     DelTree(d, True, True, True);

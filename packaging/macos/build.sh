@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Сборка K STUDIO для macOS (Apple Silicon и Intel — собирать на каждой архитектуре отдельно
-# или на Apple Silicon с universal2-Python). Результат: «K STUDIO.app» и установщик .pkg.
+# Сборка S.B.STUDIO для macOS (Apple Silicon и Intel — собирать на каждой архитектуре отдельно
+# или на Apple Silicon с universal2-Python). Результат: «S.B.STUDIO.app» и установщик .pkg.
 # Нужны: Xcode Command Line Tools, Homebrew (tesseract, tesseract-lang, dylibbundler), Python 3.12.
 # Подпись и нотаризация (обязательны, иначе Gatekeeper не даст запустить):
 #   SIGN_ID="Developer ID Application: …"  PKG_SIGN_ID="Developer ID Installer: …"
@@ -44,7 +44,7 @@ iconutil -c icns build/icon.iconset -o assets/icon.icns
 
 echo "== PyInstaller"
 .venv/bin/python -m PyInstaller packaging/k-studio.spec --distpath dist --workpath build/pyi --noconfirm --log-level WARN
-APP="dist/K STUDIO.app"
+APP="dist/S.B.STUDIO.app"
 
 if [ -n "${SIGN_ID:-}" ]; then
   echo "== Подпись"

@@ -3,7 +3,7 @@ Name:           k-studio
 Obsoletes:      kul-pdf-studio
 Version:        @VERSION@
 Release:        1
-Summary:        K STUDIO — редактор PDF
+Summary:        S.B.STUDIO — редактор PDF
 License:        Proprietary
 Packager:       @MAINTAINER@
 BuildArch:      x86_64

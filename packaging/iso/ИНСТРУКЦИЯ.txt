@@ -1,4 +1,4 @@
-K STUDIO @VERSION@ — установочный диск
+S.B.STUDIO @VERSION@ — установочный диск
 ====================================
 
 Редактор PDF: просмотр, правка текста (в том числе сканов), комментарии, подписи и штампы,
@@ -11,7 +11,7 @@ K STUDIO @VERSION@ — установочный диск
 ------------
   linux/      пакеты для Linux (.deb, .rpm; архив .tar.xz)
   windows/    установщик для Windows 10/11 (KStudio-@VERSION@-Setup.exe) — см. «Windows» ниже
-  macos/      установщик для любых Mac (Установить K STUDIO.pkg) — см. «macOS» ниже
+  macos/      установщик для любых Mac (Установить S.B.STUDIO.pkg) — см. «macOS» ниже
   install-linux.sh   установка на Linux одной командой
   install-windows.cmd  установка на Windows одной командой
   SHA256SUMS         контрольные суммы файлов диска
@@ -26,7 +26,7 @@ LINUX
   Установка:           sudo sh /media/…/install-linux.sh
   Или вручную:         sudo apt install ./linux/k-studio_@VERSION@_amd64.deb
   Удаление:            sudo apt remove k-studio
-  Запуск:              меню приложений → «K STUDIO», или команда  k-studio  файл.pdf
+  Запуск:              меню приложений → «S.B.STUDIO», или команда  k-studio  файл.pdf
 
 Менеджер пакетов сам поставит нужное: распознавание текста (tesseract-ocr с русским языком)
 и системные библиотеки. Для этого на компьютере должен быть доступен репозиторий
@@ -42,7 +42,7 @@ WINDOWS 10/11 (64-бит)
   Или вручную (GPO, SCCM, Intune, образ):
       KStudio-@VERSION@-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS
   Сделать программой по умолчанию для PDF:  добавить  /TASKS="assoc"
-  Удаление:  "C:\Program Files\K STUDIO\unins000.exe" /VERYSILENT
+  Удаление:  "C:\Program Files\S.B.STUDIO\unins000.exe" /VERYSILENT
 
 Нужен Microsoft Edge WebView2 Runtime — он уже есть в Windows 11 и в обновлённой Windows 10.
 Если его нет, установщик скачает и поставит его сам (нужен интернет). Без интернета положите
@@ -54,8 +54,8 @@ WINDOWS 10/11 (64-бит)
 macOS: Intel (macOS 13+) и Apple M1–M4 (macOS 14+)
 --------------------------------------------------
 Один установщик для всех Mac: сам определяет процессор и ставит нужную версию.
-  Установка:           открыть «Установить K STUDIO.pkg», или
-                       sudo installer -pkg "Установить K STUDIO.pkg" -target /
+  Установка:           открыть «Установить S.B.STUDIO.pkg», или
+                       sudo installer -pkg "Установить S.B.STUDIO.pkg" -target /
   Массово:             загрузить .pkg в Jamf / Kandji / Intune как пакет.
 Программа ставится в «Программы». Распознавание текста встроено.
 Если установщик не подписан Apple (сборка без сертификата Developer ID), при ручной установке
@@ -67,8 +67,8 @@ Mac попросит подтвердить («Системные настрой
 ------------------------
 Программа умеет проверять сама себя (без показа окна, ваши файлы не трогает):
   Linux:    /opt/k-studio/KStudio --selftest
-  Windows:  "C:\Program Files\K STUDIO\KStudio.exe" --selftest
-  macOS:    "/Applications/K STUDIO.app/Contents/MacOS/KStudio" --selftest
+  Windows:  "C:\Program Files\S.B.STUDIO\KStudio.exe" --selftest
+  macOS:    "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" --selftest
 В конце будет «ГОТОВО: все проверки пройдены» (код выхода 0) или список ошибок.
 Подлинность файлов диска:  sha256sum -c SHA256SUMS  (Linux)  или  shasum -a 256 -c SHA256SUMS  (macOS).
 Удобно запускать после развёртывания образа.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Установка K STUDIO на Linux с этого диска. Запуск:  sudo sh install-linux.sh
+# Установка S.B.STUDIO на Linux с этого диска. Запуск:  sudo sh install-linux.sh
 # Тихо, без вопросов — подходит для массовой установки (Ansible, Salt, скрипты образа).
 set -e
 DIR=$(cd "$(dirname "$0")" && pwd)/linux
@@ -17,7 +17,7 @@ else
 fi
 echo "Проверка установленной программы..."
 if /opt/k-studio/KStudio --selftest >/tmp/k-studio-selftest.log 2>&1; then
-  echo "K STUDIO установлен и работает."
+  echo "S.B.STUDIO установлен и работает."
 else
   echo "Установлен, но самопроверка нашла ошибки — см. /tmp/k-studio-selftest.log"; exit 2
 fi

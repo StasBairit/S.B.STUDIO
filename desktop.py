@@ -1,4 +1,4 @@
-"""K STUDIO — настольное приложение (Windows, macOS, Linux).
+"""S.B.STUDIO — настольное приложение (Windows, macOS, Linux).
 
 Внутри работает тот же редактор, но:
   * окно приложения вместо браузера (системный движок: WebView2 / WebKit / Qt WebEngine);
@@ -20,7 +20,7 @@ import time
 import traceback
 from pathlib import Path
 
-APP = "K STUDIO"
+APP = "S.B.STUDIO"
 SELFTEST = "--selftest" in sys.argv
 
 
