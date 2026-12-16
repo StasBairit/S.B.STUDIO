@@ -1,8 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=K STUDIO
-GenericName=Редактор PDF
-Comment=Просмотр и редактирование PDF
+Name[ru]=K STUDIO
+GenericName=PDF Editor
+GenericName[ru]=Редактор PDF
+Comment=View and edit PDF, recognize scans
+Comment[ru]=Просмотр и редактирование PDF, распознавание сканов
+Keywords=pdf;editor;viewer;scan;ocr;sign;annotate;
+Keywords[ru]=pdf;пдф;редактор;просмотр;скан;сканы;распознавание;подпись;комментарии;
 Exec=/opt/k-studio/KStudio %f
 Icon=k-studio
 Terminal=false

@@ -5,19 +5,26 @@ Version:        @VERSION@
 Release:        1
 Summary:        K STUDIO — редактор PDF
 License:        Proprietary
+Packager:       @MAINTAINER@
 BuildArch:      x86_64
 AutoReqProv:    no
 Requires:       tesseract, tesseract-langpack-rus, nss, libxkbcommon-x11, xcb-util-cursor, xcb-util-wm, xcb-util-image, xcb-util-keysyms, xcb-util-renderutil, mesa-libEGL, mesa-libgbm, alsa-lib, fontconfig, xdg-utils
 %description
 Просмотр и редактирование PDF, распознавание сканов, экспорт в Word.
 %install
-mkdir -p %{buildroot}/opt %{buildroot}/usr/bin %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons/hicolor/512x512/apps
+mkdir -p %{buildroot}/opt %{buildroot}/usr/bin %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons
 cp -r %{_srcroot}/dist/KStudio %{buildroot}/opt/k-studio
 ln -s /opt/k-studio/KStudio %{buildroot}/usr/bin/k-studio
 cp %{_srcroot}/packaging/linux/k-studio.desktop %{buildroot}/usr/share/applications/
-cp %{_srcroot}/assets/icon.png %{buildroot}/usr/share/icons/hicolor/512x512/apps/k-studio.png
+cp -r %{_srcroot}/build/icons/hicolor %{buildroot}/usr/share/icons/
 %files
 /opt/k-studio
 /usr/bin/k-studio
 /usr/share/applications/k-studio.desktop
-/usr/share/icons/hicolor/512x512/apps/k-studio.png
+/usr/share/icons/hicolor/*/apps/k-studio.png
+%post
+update-desktop-database -q /usr/share/applications 2>/dev/null || true
+gtk-update-icon-cache -q -f /usr/share/icons/hicolor 2>/dev/null || true
+%postun
+update-desktop-database -q /usr/share/applications 2>/dev/null || true
+gtk-update-icon-cache -q -f /usr/share/icons/hicolor 2>/dev/null || true
