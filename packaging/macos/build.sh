@@ -48,7 +48,9 @@ APP="dist/K STUDIO.app"
 
 if [ -n "${SIGN_ID:-}" ]; then
   echo "== Подпись"
-  codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" "$APP"
+  codesign --force --deep --options runtime --timestamp --entitlements packaging/macos/entitlements.plist \
+    --sign "$SIGN_ID" "$APP"
+  codesign --verify --deep --strict "$APP"
 fi
 
 echo "== Установщик .pkg (в /Applications)"
@@ -59,5 +61,6 @@ pkgbuild --component "$APP" --install-location /Applications --identifier app.ku
 if [ -n "${NOTARY_PROFILE:-}" ]; then
   xcrun notarytool submit "$PKG" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$PKG"
+  xcrun stapler validate "$PKG"
 fi
 ls -lh release/
