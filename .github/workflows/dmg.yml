@@ -1,4 +1,4 @@
-# Образ диска для macOS (.dmg) с обоими установщиками из выпуска
+# Выпуск: общий установщик и .dmg для macOS, плюс Windows, Linux и ISO из сборки Build — всё в выпуск по тегу
 name: DMG
 on:
   workflow_dispatch:
@@ -133,3 +133,40 @@ jobs:
           shasum -a 256 "KStudio-$VER-macOS.dmg" "KStudio-$VER-macOS.pkg" > SHA256SUMS-macOS.txt
           cat SHA256SUMS-macOS.txt
           gh release upload "${{ inputs.tag }}" "KStudio-$VER-macOS.dmg" "KStudio-$VER-macOS.pkg" SHA256SUMS-macOS.txt --repo "$GITHUB_REPOSITORY" --clobber
+
+  other:
+    needs: [dmg, test-intel]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+        env:
+          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
+        run: python3 -m pip install -q --break-system-packages pillow && python3 packaging/make_icons.py
+      - run: sudo apt-get update && sudo apt-get install -y xorriso
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-universal-pkg
+          path: release
+      - name: Windows и Linux из сборки Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for a in k-studio-windows k-studio-linux; do
+            gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n "$a" -D release
+          done
+          ls -la release
+      - name: ISO (Linux, Windows и общий установщик Mac)
+        run: |
+          python3 packaging/set_version.py "${{ inputs.tag }}"
+          sh packaging/iso/make-iso.sh
+          cd build/iso && sha256sum -c --quiet SHA256SUMS && ls macos windows linux
+      - name: Добавить в выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          gh release upload "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" --clobber \
+            *Setup.exe SHA256SUMS-windows.txt k-studio_*_amd64.deb k-studio-*.rpm k-studio-*-linux-x86_64.tar.xz \
+            SHA256SUMS-linux.txt KStudio-*.iso KStudio-*.iso.sha256
