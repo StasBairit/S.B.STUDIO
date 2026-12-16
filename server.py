@@ -4,6 +4,7 @@
 """
 import base64
 import copy
+import hmac
 import io
 import logging
 import math
@@ -713,23 +714,58 @@ def open_bytes(data, name, pw=None, path=None):
 
 # ---------- настольный режим (окно приложения) ----------
 
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+
+
+def _same_token(v):
+    """Сравнение токена за постоянное время: по времени ответа токен не подобрать."""
+    return bool(TOKEN) and isinstance(v, str) and hmac.compare_digest(v.encode(), TOKEN.encode())
+
+
 @app.before_request
 def _check_token():
     """В настольном режиме сервер слушает только 127.0.0.1 и отвечает лишь своему окну:
     другие программы и сайты не знают токена и не могут читать или писать файлы через него."""
+    # DNS rebinding: чужой сайт направляет своё имя на 127.0.0.1 и ходит к нам как к «себе».
+    # Настоящие запросы окна и браузера приходят только на локальное имя.
+    host = (request.host or "").rsplit(":", 1)[0] if not (request.host or "").startswith("[") \
+        else (request.host or "").split("]")[0] + "]"
+    if host not in LOCAL_HOSTS:
+        abort(403, "Нет доступа")
+    # CSRF: запрос, отправленный со страницы другого сайта, браузер помечает его Origin.
+    origin = request.headers.get("Origin")
+    if origin is not None and origin != request.host_url.rstrip("/"):
+        abort(403, "Нет доступа")
     if not TOKEN:
         return None
-    if request.path == "/" and request.args.get("t") == TOKEN:
+    if request.path == "/" and _same_token(request.args.get("t")):
         return None
-    if request.cookies.get("pst") == TOKEN:
+    if _same_token(request.cookies.get("pst")):
         return None
     abort(403, "Нет доступа")
 
 
+# Окно показывает только свой код: даже если в PDF найдут способ подсунуть разметку,
+# браузер не выполнит чужой скрипт, не загрузит ничего извне и не отправит данные наружу.
+# 'unsafe-eval' нужен мосту pywebview (собирает window.pywebview.api через new Function) на всех ОС.
+# 'unsafe-inline' для скриптов НЕ разрешён: вставленные <script> и onerror= не выполнятся.
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; "
+       "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' blob:")
+
+
 @app.after_request
 def _set_token_cookie(resp):
-    if TOKEN and request.path == "/" and request.args.get("t") == TOKEN:
+    if TOKEN and request.path == "/" and _same_token(request.args.get("t")):
         resp.set_cookie("pst", TOKEN, httponly=True, samesite="Strict")
+    resp.headers["Content-Security-Policy"] = CSP
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    resp.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    if request.path == "/" or request.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"  # токен и документы не оседают в кеше
     return resp
 
 
