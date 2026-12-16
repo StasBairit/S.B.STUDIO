@@ -87,6 +87,10 @@ def font_kind(fontname, flags, bold=None):
 
 def _tess_env(exe):
     env = dict(os.environ)
+    # Без ограничения каждый процесс Tesseract запускает OpenMP-потоки на все ядра; параллельные
+    # процессы (рус+англ и англ, несколько страниц, ячейки таблиц) забивают процессор, и распознавание
+    # замедляется в десятки раз вплоть до таймаута. Один поток на процесс быстрее и стабильнее.
+    env["OMP_THREAD_LIMIT"] = "1"
     own = BASE / "tesseract"
     if str(exe).startswith(str(own)):
         if (own / "tessdata").exists():
@@ -400,10 +404,29 @@ def _tess_input(png):
     return path
 
 
+def ocr_prep(img):
+    """Картинка для Tesseract: серая, с выровненным фоном и растянутым контрастом.
+    Фон страницы (тень от телефона, виньетка, жёлтая бумага, серая подложка) оцениваем
+    по уменьшенной копии — максимум по окрестности и размытие убирают буквы — и делим на него.
+    На ровных сканах ничего не меняется, на фото и неровно освещённых сканах текст перестаёт
+    пропадать в тёмных краях."""
+    from PIL import Image, ImageFilter, ImageOps
+    import numpy as np
+    g = img.convert("L")
+    if g.width < 64 or g.height < 64:
+        return ImageOps.autocontrast(g, cutoff=1)
+    small = g.resize((max(1, g.width // 8), max(1, g.height // 8)), Image.BILINEAR)
+    bg = small.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(6)).resize(g.size, Image.BILINEAR)
+    a = np.asarray(g, dtype=np.float32) / np.maximum(np.asarray(bg, dtype=np.float32), 1.0) * 255.0
+    return ImageOps.autocontrast(Image.fromarray(a.clip(0, 255).astype(np.uint8)), cutoff=1)
+
+
 def ocr_start(page, threads=None):
     """Запустить Tesseract (рус+англ и англ) в фоне; результат забирает ocr_finish."""
     pix = page.get_pixmap(dpi=OCR_DPI, alpha=False, ocr=True)
-    src = _tess_input(pix.tobytes("png"))
+    buf = io.BytesIO()
+    ocr_prep(pix.img).save(buf, "PNG", compress_level=1)
+    src = _tess_input(buf.getvalue())
     env = _tess_env(TESSERACT)
     if threads:
         env["OMP_THREAD_LIMIT"] = str(threads)
@@ -1368,7 +1391,7 @@ def api_text_export(doc_id):
 def ocr_cell(page, bbox, numeric=False):
     """Распознать одну ячейку таблицы скана (одна строка текста). numeric — в столбце числа."""
     from PIL import Image, ImageOps
-    img = page.get_pixmap(dpi=OCR_DPI, clip=pymupdf.Rect(bbox), alpha=False, ocr=True).img.convert("L")
+    img = ocr_prep(page.get_pixmap(dpi=OCR_DPI, clip=pymupdf.Rect(bbox), alpha=False, ocr=True).img)
     from PIL import ImageFilter
     inv = ImageOps.invert(img).point(lambda v: 255 if v > 90 else 0)
     # пылинки и точки скана не считаем текстом: сужаем чернила на 1 пиксель и возвращаем обратно
