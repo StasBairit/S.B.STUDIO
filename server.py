@@ -816,8 +816,8 @@ def _set_token_cookie(resp):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Frame-Options"] = "DENY"
-    resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
-    resp.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    # COOP/CORP не ставим: в Windows (WebView2) COOP переводит страницу в новый процесс,
+    # и окно теряет мост chrome.webview — «Открыть» и «Сохранить» перестают работать
     if request.path == "/" or request.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"  # токен и документы не оседают в кеше
     return resp
