@@ -7,8 +7,9 @@
 #   NOTARY_PROFILE=имя профиля из `xcrun notarytool store-credentials`
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-VERSION="${VERSION:-1.0.0}"; VERSION="${VERSION#v}"
 [ -d .venv ] || python3.12 -m venv .venv
+# версия: из тега (VERSION=v1.2.3), иначе из файла VERSION
+VERSION=$(.venv/bin/python packaging/set_version.py ${VERSION:-})
 .venv/bin/pip install -q -r requirements-desktop.txt
 
 echo "== Tesseract с библиотеками внутрь приложения"

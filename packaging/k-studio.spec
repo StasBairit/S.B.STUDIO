@@ -1,5 +1,6 @@
 # PyInstaller: одна папка с приложением K STUDIO (Windows / macOS / Linux).
 # Перед сборкой скрипт ОС кладёт Tesseract в build/tesseract/ (программа + tessdata rus, eng, osd).
+import re
 import sys
 from pathlib import Path
 
@@ -7,7 +8,10 @@ ROOT = Path(SPECPATH).parent
 IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform.startswith("win")
 
+VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+assert re.match(r"^\d+\.\d+\.\d+$", VERSION), f"VERSION: {VERSION!r}"
 datas = [
+    (str(ROOT / "VERSION"), "."),
     (str(ROOT / "static"), "static"),
     (str(ROOT / "fonts"), "fonts"),
     (str(ROOT / "assets"), "assets"),
@@ -88,13 +92,20 @@ if sys.platform.startswith("linux"):
 
 pyz = PYZ(a.pure)
 icon = str(ROOT / "assets" / ("icon.ico" if IS_WIN else "icon.icns" if IS_MAC else "icon.png"))
+win_version = None
+if IS_WIN:  # свойства KStudio.exe («Подробно»): версия из VERSION
+    nums = ", ".join(VERSION.split(".") + ["0"])
+    win_version = ROOT / "build" / "version-win.txt"
+    win_version.parent.mkdir(exist_ok=True)
+    win_version.write_text((ROOT / "packaging" / "windows" / "version.txt").read_text(encoding="utf-8")
+                           .replace("@VERSION_TUPLE@", nums).replace("@VERSION@", VERSION), encoding="utf-8")
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="KStudio", console=False, icon=icon,
-          version=str(ROOT / "packaging" / "windows" / "version.txt") if IS_WIN else None)
+          version=str(win_version) if win_version else None)
 coll = COLLECT(exe, a.binaries, a.datas, name="KStudio")
 if IS_MAC:
     app = BUNDLE(coll, name="K STUDIO.app", icon=icon, bundle_identifier="app.kulpdfstudio.editor",
                  info_plist={
-                     "CFBundleShortVersionString": "1.0.0", "NSHighResolutionCapable": True,
+                     "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION, "NSHighResolutionCapable": True,
                      "CFBundleDocumentTypes": [{"CFBundleTypeName": "PDF", "CFBundleTypeRole": "Editor",
                                                 "LSItemContentTypes": ["com.adobe.pdf"], "LSHandlerRank": "Alternate"}],
                  })

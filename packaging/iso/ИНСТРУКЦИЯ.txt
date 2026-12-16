@@ -1,4 +1,4 @@
-K STUDIO 1.0.0 — установочный диск
+K STUDIO @VERSION@ — установочный диск
 ====================================
 
 Редактор PDF: просмотр, правка текста (в том числе сканов), комментарии, подписи и штампы,
@@ -10,7 +10,7 @@ K STUDIO 1.0.0 — установочный диск
 СОСТАВ ДИСКА
 ------------
   linux/      пакеты для Linux (.deb; архив .tar.xz)
-  windows/    установщик для Windows 10/11 (KStudio-1.0.0-Setup.exe) — см. «Windows» ниже
+  windows/    установщик для Windows 10/11 (KStudio-@VERSION@-Setup.exe) — см. «Windows» ниже
   macos/      установщик для любых Mac (Установить K STUDIO.pkg) — см. «macOS» ниже
   install-linux.sh   установка на Linux одной командой
   ИНСТРУКЦИЯ.txt     этот файл
@@ -22,7 +22,7 @@ LINUX
 РЕД ОС 8, ALT p11, Rocky/RHEL 9+, Fedora 36+. Нужна 64-битная система (x86_64).
 
   Установка:           sudo sh /media/…/install-linux.sh
-  Или вручную:         sudo apt install ./linux/k-studio_1.0.0_amd64.deb
+  Или вручную:         sudo apt install ./linux/k-studio_@VERSION@_amd64.deb
   Удаление:            sudo apt remove k-studio
   Запуск:              меню приложений → «K STUDIO», или команда  k-studio  файл.pdf
 
@@ -34,9 +34,9 @@ LINUX
 
 WINDOWS 10/11 (64-бит)
 ----------------------
-  Обычная установка:   запустить KStudio-1.0.0-Setup.exe
+  Обычная установка:   запустить KStudio-@VERSION@-Setup.exe
   Тихая установка (GPO, SCCM, Intune, образ):
-      KStudio-1.0.0-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+      KStudio-@VERSION@-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
   Сделать программой по умолчанию для PDF:  добавить  /TASKS="assoc"
   Удаление:  "C:\Program Files\K STUDIO\unins000.exe" /VERYSILENT
 

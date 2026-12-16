@@ -2,10 +2,11 @@
 # Собирает установочный диск release/KStudio-<версия>.iso из готовых установщиков в release/.
 set -e
 cd "$(dirname "$0")/../.."
-VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' server.py)
+VERSION=$(python3 packaging/set_version.py)
 S=build/iso
 rm -rf "$S" && mkdir -p "$S/linux" "$S/windows" "$S/macos"
-cp packaging/iso/ИНСТРУКЦИЯ.txt packaging/iso/install-linux.sh "$S/"
+sed "s/@VERSION@/$VERSION/g" packaging/iso/ИНСТРУКЦИЯ.txt > "$S/ИНСТРУКЦИЯ.txt"
+cp packaging/iso/install-linux.sh "$S/"
 cp release/k-studio_*_amd64.deb release/k-studio-*-linux-x86_64.tar.xz "$S/linux/"
 cp release/*.rpm "$S/linux/" 2>/dev/null || true
 cp release/*Setup.exe "$S/windows/" 2>/dev/null || echo "Установщик Windows появится после сборки на Windows." > "$S/windows/ПРОЧТИТЕ.txt"

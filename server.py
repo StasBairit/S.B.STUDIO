@@ -31,7 +31,15 @@ IS_MAC = sys.platform == "darwin"
 NO_WINDOW = {"creationflags": 0x08000000} if IS_WIN else {}
 # Настольный режим: сервер принимает запросы только от своего окна (секретный токен)
 TOKEN = os.environ.get("PDFSTUDIO_TOKEN")
-VERSION = "1.0.0"
+def _read_version():
+    """Версия из файла VERSION (один источник для всех сборок: packaging/set_version.py)."""
+    try:
+        return (BASE / "VERSION").read_text(encoding="utf-8").strip() or "0.0.0"
+    except OSError:
+        return "0.0.0"
+
+
+VERSION = _read_version()
 OUR = "PEd"  # префикс имён шрифтов, которые вставляет редактор
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024

@@ -7,8 +7,9 @@
 # РЕД ОС 8, ALT p11, RHEL/Rocky 9+). Распознавание — системный tesseract-ocr.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-VERSION="${VERSION:-1.0.0}"; VERSION="${VERSION#v}"
 PY="${PY:-.venv-build/bin/python}"
+# версия: из тега (VERSION=v1.2.3), иначе из файла VERSION
+VERSION=$("$PY" packaging/set_version.py ${VERSION:-})
 
 echo "== PyInstaller"
 rm -rf build/pyi dist/KStudio

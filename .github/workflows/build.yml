@@ -56,7 +56,7 @@ jobs:
       - run: choco install innosetup tesseract -y --no-progress
       - run: powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
         env:
-          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}"
+          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}"
           # подпись кода: сертификат .pfx в base64 и пароль; без них сборка идёт без подписи
           WIN_SIGN_PFX_B64: ${{ secrets.WIN_SIGN_PFX_B64 }}
           WIN_SIGN_PASSWORD: ${{ secrets.WIN_SIGN_PASSWORD }}
@@ -113,7 +113,7 @@ jobs:
       - run: brew install dylibbundler
       - run: packaging/macos/build.sh
         env:
-          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}"
+          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}"
           SIGN_ID: ${{ secrets.MAC_SIGN_ID }}
           PKG_SIGN_ID: ${{ secrets.MAC_PKG_SIGN_ID }}
       - name: Имя файла по архитектуре

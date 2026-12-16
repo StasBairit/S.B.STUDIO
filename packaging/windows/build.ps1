@@ -3,7 +3,6 @@
 # Запуск из корня проекта:  powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..\..")
-$Version = if ($env:VERSION) { $env:VERSION } else { "1.0.0" }
 
 # Подпись кода (Authenticode). Включается, если заданы WIN_SIGN_PFX_B64 (сертификат .pfx в base64)
 # и WIN_SIGN_PASSWORD. Подписанный файл Windows не принимает за неизвестный, а подмену видно:
@@ -39,6 +38,10 @@ Write-Host "== Окружение Python"
 if (-not (Test-Path .venv)) { py -3.12 -m venv .venv }
 .\.venv\Scripts\python -m pip install -q --upgrade pip
 .\.venv\Scripts\python -m pip install -q -r requirements-desktop.txt
+# версия: из тега (VERSION=v1.2.3), иначе из файла VERSION
+$Version = (& .\.venv\Scripts\python packaging\set_version.py $env:VERSION).Trim()
+if ($LASTEXITCODE -ne 0) { throw "Неверная версия: $env:VERSION" }
+Write-Host "== Версия $Version"
 
 Write-Host "== Tesseract (сборка UB Mannheim, Apache 2.0)"
 $tess = "build\tesseract"
