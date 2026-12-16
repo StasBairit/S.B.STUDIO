@@ -438,25 +438,71 @@ def _tess_input(png):
     return path
 
 
+SPECK_MAX = 0.0005  # доля пикселей в мелких пятнах, выше которой скан считаем «в точку» (5 на 10 000)
+SPECK_MIN_PIXELS = 30  # и не меньше стольких пикселей: пара пылинок в ячейке таблицы — не шум
+
+
+def _box_sum(a, r):
+    """Сумма по окну (2r+1)×(2r+1) вокруг каждого пикселя для маски 0/1. Окно раскладываем
+    на строки и столбцы и складываем сдвиги в uint8 (максимум 25 помещается) — это в разы
+    быстрее интегрального изображения в int32 на странице 300 dpi."""
+    import numpy as np
+    h, w = a.shape
+    p = np.pad(a.astype(np.uint8), r)
+    k = 2 * r + 1
+    rows = p[0:h, :].copy()
+    for i in range(1, k):
+        rows += p[i:i + h, :]
+    out = rows[:, 0:w].copy()
+    for j in range(1, k):
+        out += rows[:, j:j + w]
+    return out
+
+
+def speck_share(g):
+    """Точечный шум: доля пикселей в пятнах до 2×2 с пустым кольцом 5×5 вокруг
+    (тёмные точки на бумаге и светлые в буквах). Точки, запятые и точки над «i» крупнее —
+    их не считаем. Пятна до 2×2 ловят шум и у сканов 150–200 dpi, которые для распознавания
+    увеличиваются до 300 dpi без сглаживания (точка становится пятном 1–2 пикселя).
+    Возвращает (доля, число пикселей)."""
+    import numpy as np
+    a = np.asarray(g) < 128
+    n = 0
+    for m in (a, ~a):
+        n3, n5 = _box_sum(m, 1), _box_sum(m, 2)
+        n += int((m & (n3 <= 4) & (n5 == n3)).sum())
+    return n / max(a.size, 1), n
+
+
 def ocr_prep(img):
-    """Выровнять неровный фон скана для Tesseract. Возвращает серую картинку или None,
-    если фон ровный и картинку лучше отдать как есть (так на обычных сканах точнее).
-    Фон оцениваем по уменьшенной копии: максимум по окрестности и размытие убирают буквы.
-    Тень от телефона, виньетка, засветка дают перепад фона в десятки уровней — тогда делим
-    картинку на фон и растягиваем контраст, иначе текст пропадает в тёмных краях."""
+    """Подготовить скан для Tesseract. Возвращает серую картинку или None, если картинку
+    лучше отдать как есть (так на обычных сканах точнее).
+    1. Неровный фон. Оцениваем по уменьшенной копии: максимум по окрестности и размытие убирают
+       буквы. Тень от телефона, виньетка, засветка дают перепад фона в десятки уровней — тогда
+       делим картинку на фон и растягиваем контраст, иначе текст пропадает в тёмных краях.
+    2. Точечный шум. Если мелких пятен много — медианный фильтр 3×3, при сильном шуме два раза.
+       Без шума фильтр не применяется: на чистых сканах он слегка размывает тонкие штрихи."""
     from PIL import Image, ImageFilter, ImageOps
     import numpy as np
     g = img.convert("L")
     if g.width < 64 or g.height < 64:
         return None
+    out = None
     small = g.resize((max(1, g.width // 8), max(1, g.height // 8)), Image.BILINEAR)
     bg_small = small.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(6))
     b = np.asarray(bg_small, dtype=np.float32)
-    if np.percentile(b, 98) - np.percentile(b, 2) < 30:
-        return None  # ровный фон: обычный скан, бумага одного цвета
-    bg = bg_small.resize(g.size, Image.BILINEAR)
-    a = np.asarray(g, dtype=np.float32) / np.maximum(np.asarray(bg, dtype=np.float32), 1.0) * 255.0
-    return ImageOps.autocontrast(Image.fromarray(a.clip(0, 255).astype(np.uint8)), cutoff=1)
+    if np.percentile(b, 98) - np.percentile(b, 2) >= 30:
+        bg = bg_small.resize(g.size, Image.BILINEAR)
+        a = np.asarray(g, dtype=np.float32) / np.maximum(np.asarray(bg, dtype=np.float32), 1.0) * 255.0
+        out = ImageOps.autocontrast(Image.fromarray(a.clip(0, 255).astype(np.uint8)), cutoff=1)
+    cur = out or g
+    for _ in range(2):  # третий проход на тестах уже ничего не добавляет
+        share, n = speck_share(cur)
+        if share <= SPECK_MAX or n < SPECK_MIN_PIXELS:
+            break
+        cur = cur.filter(ImageFilter.MedianFilter(3))
+        out = cur
+    return out
 
 
 def ocr_start(page, threads=None):
