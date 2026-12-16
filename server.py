@@ -389,6 +389,39 @@ def _cyr_fix(words):
     return out
 
 
+# Метки реквизитов, которые Tesseract читает латиницей целиком (ИНН -> HHH, Тел. -> Ten.).
+# В такой строке нет русских букв, и _cyr_fix её не трогает.
+LABELS = ("ИНН", "КПП", "БИК", "ОКПО", "ОКАТО", "ОКТМО", "ОГРН", "ОГРНИП", "Тел", "Тел/факс", "Факс", "Моб")
+# какие латинские буквы и цифры на скане выглядят как русские
+LOOK = {"A": "А", "B": "ВБ", "C": "С", "E": "Е", "H": "НИ", "K": "К", "M": "М", "N": "ИН", "O": "О0", "P": "Р",
+        "T": "Т", "X": "Х", "Y": "У", "a": "а", "b": "бв", "c": "с", "e": "е", "k": "к", "l": "л", "m": "м", "n": "лпи",
+        "o": "о", "p": "р", "r": "г", "u": "и", "x": "х", "y": "у", "0": "О", "6": "б", "3": "З", "/": "/"}
+
+
+def _label_fix(words, cyr_page):
+    """На русской странице латинское слово перед числом, похожее по буквам на метку реквизита
+    (HHH 00903201610033, Ten. +996 ...), заменить на метку. Только если за ним идут цифры —
+    обычные английские слова (Gen, SFF) не трогаем."""
+    if not cyr_page:
+        return words
+    out = list(words)
+    for i, w in enumerate(words[:-1]):
+        t = w[4]
+        core = t.rstrip(".:")
+        if not core or core in LABELS or not all(ch.isascii() or ch in CYR for ch in core) \
+                or all(ch in CYR for ch in core if ch.isalpha()):
+            continue
+        nxt = words[i + 1][4]
+        if sum(ch.isdigit() for ch in nxt) < 3:
+            continue
+        for lab in LABELS:
+            if len(lab) == len(core) and all(a == b or b.upper() in LOOK.get(a, "") or b in LOOK.get(a, "")
+                                              for a, b in zip(core, lab)):
+                out[i] = w[:4] + (lab + t[len(core):],)
+                break
+    return out
+
+
 def ocr_page(page):
     """Распознать скан через Tesseract (TSV). Возвращает фрагменты строк:
     слова одной строки склеиваются, а большой разрыв (колонка таблицы) — новый фрагмент.
@@ -476,6 +509,8 @@ def ocr_finish(pix, procs):
         return best if bo > 0.6 else None
 
     k = 72 / OCR_DPI
+    letters = [ch for w in main for ch in w["text"] if ch.isalpha()]
+    cyr_page = bool(letters) and sum(ch in CYR for ch in letters) > len(letters) * 0.5
     lines = {}
     for w in main:
         txt = w["text"]
@@ -486,7 +521,7 @@ def ocr_finish(pix, procs):
         lines.setdefault(w["key"], []).append((x, y, x + ww, y + hh, txt))
     items = []
     for ws in lines.values():
-        ws = _cyr_fix(sorted(ws))
+        ws = _label_fix(_cyr_fix(sorted(ws)), cyr_page)
         hmed = statistics.median(w[3] - w[1] for w in ws)
         segs, cur = [], [ws[0]]
         for w in ws[1:]:
