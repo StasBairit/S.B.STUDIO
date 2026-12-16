@@ -1,4 +1,4 @@
-# Бесплатная подпись установщиков K STUDIO
+# Бесплатная подпись установщиков S.B.STUDIO
 
 Что даёт бесплатная подпись и чего не даёт:
 
@@ -46,7 +46,7 @@ Linux, macOS или Git Bash на Windows. Нужны `openssl` и `gpg`. Пол
 
 **macOS:** через MDM (Jamf, Kandji, Intune) пакет ставится без вопросов. Вручную, после установки:
 
-    sudo xattr -dr com.apple.quarantine "/Applications/K STUDIO.app"
+    sudo xattr -dr com.apple.quarantine "/Applications/S.B.STUDIO.app"
 
 ## Срок и замена
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Бесплатные ключи подписи K STUDIO. Запускать У СЕБЯ (Linux, macOS или Git Bash на Windows),
+# Бесплатные ключи подписи S.B.STUDIO. Запускать У СЕБЯ (Linux, macOS или Git Bash на Windows),
 # не в облаке: секретные ключи не должны покидать ваш компьютер, кроме как в секреты GitHub.
 #   bash packaging/signing/make-keys.sh            ключи в папку ./k-studio-keys
 # Создаёт:
@@ -7,7 +7,7 @@
 #   gpg-private.asc + gpg-public.asc  ключ GPG для пакетов Linux и контрольных сумм
 #   SECRETS.txt   что положить в секреты GitHub (Settings → Secrets and variables → Actions)
 set -euo pipefail
-NAME="${NAME:-K STUDIO}"
+NAME="${NAME:-S.B.STUDIO}"
 EMAIL="${EMAIL:-support@localhost}"
 OUT="${OUT:-k-studio-keys}"
 command -v openssl >/dev/null || { echo "Нужен openssl"; exit 1; }
