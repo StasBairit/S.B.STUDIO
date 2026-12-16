@@ -34,6 +34,29 @@ sudo apt install tesseract-ocr tesseract-ocr-rus
 
 Горячие клавиши — меню «Справка → Горячие клавиши».
 
+## Проверки
+
+```bash
+python tests/desktop_selftest.py   # самопроверка окна (на Linux без экрана: QT_QPA_PLATFORM=offscreen)
+python tests/api_test.py           # все функции редактора через API
+python tests/security_test.py      # защита: токен, DNS rebinding, CSRF, CSP, окно в рабочем режиме
+python tests/ocr_test.py           # точность распознавания на «плохих» сканах (нужен Tesseract)
+```
+
+Все четыре запускаются в CI (`.github/workflows/build.yml`) вместе с проверкой зависимостей на уязвимости (`pip-audit`).
+
+## Подлинность установщика
+
+Рядом с каждым установщиком лежит файл контрольных сумм SHA256. Если файл подменили или он скачался с ошибкой, сумма не сойдётся:
+
+```bash
+sha256sum -c SHA256SUMS-linux.txt                          # Linux
+shasum -a 256 -c SHA256SUMS-macOS.txt                      # macOS
+Get-FileHash KStudio-1.0.0-Setup.exe -Algorithm SHA256     # Windows (PowerShell), сравнить с SHA256SUMS-windows.txt
+```
+
+Подпись кода включается секретами репозитория: Windows — `WIN_SIGN_PFX_B64` (сертификат .pfx в base64) и `WIN_SIGN_PASSWORD`; macOS — `MAC_SIGN_ID` и `MAC_PKG_SIGN_ID`. Без них сборка идёт без подписи.
+
 ## Лицензии компонентов
 
 Все компоненты разрешают закрытую коммерческую программу без оплаты:

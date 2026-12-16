@@ -102,4 +102,7 @@ jobs:
           cp packaging/macos/ПРОЧТИТЕ.txt dmg/
           hdiutil create -volname "K STUDIO $VER" -srcfolder dmg -fs HFS+ -format UDZO -ov "KStudio-$VER-macOS.dmg"
           hdiutil verify "KStudio-$VER-macOS.dmg"
-          gh release upload "${{ inputs.tag }}" "KStudio-$VER-macOS.dmg" "KStudio-$VER-macOS.pkg" --repo "$GITHUB_REPOSITORY" --clobber
+          # пользователь сверяет: shasum -a 256 -c SHA256SUMS-macOS.txt
+          shasum -a 256 "KStudio-$VER-macOS.dmg" "KStudio-$VER-macOS.pkg" > SHA256SUMS-macOS.txt
+          cat SHA256SUMS-macOS.txt
+          gh release upload "${{ inputs.tag }}" "KStudio-$VER-macOS.dmg" "KStudio-$VER-macOS.pkg" SHA256SUMS-macOS.txt --repo "$GITHUB_REPOSITORY" --clobber

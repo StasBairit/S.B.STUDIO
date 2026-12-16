@@ -43,4 +43,9 @@ fi
 
 echo "== Архив"
 tar -C dist -cJf "release/k-studio-${VERSION}-linux-x86_64.tar.xz" KStudio
+
+echo "== Контрольные суммы"
+# пользователь сверяет: sha256sum -c SHA256SUMS-linux.txt
+(cd release && sha256sum k-studio_*_amd64.deb k-studio-*-linux-x86_64.tar.xz $(ls *.rpm 2>/dev/null) > SHA256SUMS-linux.txt)
+cat release/SHA256SUMS-linux.txt
 ls -lh release/

@@ -21,4 +21,6 @@ printf '[autorun]\r\nicon=icon.ico\r\nlabel=K STUDIO %s\r\n' "$VERSION" > "$S/au
 (cd "$S" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 rm -f release/*.iso
 xorriso -as mkisofs -quiet -r -J -joliet-long -V "KSTUDIO_$(echo $VERSION | tr . _)" -o "release/KStudio-$VERSION.iso" "$S"
+(cd release && sha256sum "KStudio-$VERSION.iso" > "KStudio-$VERSION.iso.sha256")
 echo "Готово: release/KStudio-$VERSION.iso"
+cat "release/KStudio-$VERSION.iso.sha256"

@@ -5,6 +5,36 @@ $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..\..")
 $Version = if ($env:VERSION) { $env:VERSION } else { "1.0.0" }
 
+# Подпись кода (Authenticode). Включается, если заданы WIN_SIGN_PFX_B64 (сертификат .pfx в base64)
+# и WIN_SIGN_PASSWORD. Подписанный файл Windows не принимает за неизвестный, а подмену видно:
+# у изменённого .exe подпись перестаёт сходиться. Без сертификата сборка идёт как раньше.
+$SignPfx = $null
+function Find-SignTool {
+  $kits = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+  $t = Get-ChildItem $kits -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1
+  if (-not $t) { throw "signtool.exe не найден (нужен Windows SDK)" }
+  return $t.FullName
+}
+function Sign-File($path) {
+  if (-not $SignPfx) { return }
+  Write-Host "   подпись: $path"
+  & $script:SignTool sign /fd SHA256 /td SHA256 /tr "http://timestamp.digicert.com" /f $SignPfx /p $env:WIN_SIGN_PASSWORD $path
+  if ($LASTEXITCODE -ne 0) { throw "Не удалось подписать $path" }
+  & $script:SignTool verify /pa $path | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Подпись не проходит проверку: $path" }
+}
+if ($env:WIN_SIGN_PFX_B64) {
+  if (-not $env:WIN_SIGN_PASSWORD) { throw "Задан WIN_SIGN_PFX_B64, но нет WIN_SIGN_PASSWORD" }
+  $script:SignTool = Find-SignTool
+  $tmpDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+  $SignPfx = Join-Path $tmpDir "k-studio-sign.pfx"
+  [IO.File]::WriteAllBytes($SignPfx, [Convert]::FromBase64String($env:WIN_SIGN_PFX_B64))
+  Write-Host "== Подпись кода включена ($script:SignTool)"
+} else {
+  Write-Host "== Подпись кода выключена: нет WIN_SIGN_PFX_B64"
+}
+
 Write-Host "== Окружение Python"
 if (-not (Test-Path .venv)) { py -3.12 -m venv .venv }
 .\.venv\Scripts\python -m pip install -q --upgrade pip
@@ -33,7 +63,16 @@ if (-not (Test-Path "$tess\tesseract.exe")) {
 Write-Host "== PyInstaller"
 .\.venv\Scripts\python -m PyInstaller packaging\k-studio.spec --distpath dist --workpath build\pyi --noconfirm --log-level WARN
 
-Write-Host "== Установщик"
-New-Item -ItemType Directory -Force release | Out-Null
-iscc /DAppVersion=$Version packaging\windows\k-studio.iss
-Get-ChildItem release
+try {
+  # программу подписываем до упаковки: в установщик попадает уже подписанный KStudio.exe
+  Sign-File "dist\KStudio\KStudio.exe"
+
+  Write-Host "== Установщик"
+  New-Item -ItemType Directory -Force release | Out-Null
+  iscc /DAppVersion=$Version packaging\windows\k-studio.iss
+  if ($LASTEXITCODE -ne 0) { throw "Inno Setup завершился с ошибкой" }
+  Get-ChildItem release\*Setup.exe | ForEach-Object { Sign-File $_.FullName }
+  Get-ChildItem release
+} finally {
+  if ($SignPfx -and (Test-Path $SignPfx)) { Remove-Item $SignPfx -Force }  # ключ не остаётся на диске
+}
