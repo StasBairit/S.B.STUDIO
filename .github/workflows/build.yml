@@ -1,6 +1,6 @@
 # Сборка установщиков K STUDIO для Windows и macOS + проверка на Linux.
 # Запуск: вручную (Actions → Build → Run workflow) или по тегу v1.2.3.
-# Пакет для Linux собирается локально (packaging/linux/build.sh) — там нужна сборка на старом glibc.
+# Linux: пакеты .deb/.rpm на переносимом Python (python-build-standalone); ISO — из всех установщиков.
 name: Build
 on:
   workflow_dispatch:
@@ -27,9 +27,78 @@ jobs:
           LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
         run: python -m pip install -q pillow && python packaging/make_icons.py
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-rus libxcb-cursor0 libegl1 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libnss3 libasound2t64
-      - run: python -m venv .venv && .venv/bin/pip install -q -r requirements-desktop.txt
+      # pip самого окружения тоже проверяется pip-audit: старый pip раннера давал ложную тревогу
+      - run: python -m venv .venv && .venv/bin/pip install -q --upgrade pip && .venv/bin/pip install -q -r requirements-desktop.txt
+      - name: Уязвимости в зависимостях (CVE) — сборка падает, если найдены
+        run: .venv/bin/pip install -q pip-audit && .venv/bin/pip-audit --progress-spinner off
       - name: Самопроверка
         run: env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen .venv/bin/python tests/desktop_selftest.py
+      - name: Функции редактора (API)
+        run: .venv/bin/python tests/api_test.py
+      - name: Защита (токен, DNS rebinding, CSRF, CSP; окно в рабочем режиме)
+        run: env -u DISPLAY -u WAYLAND_DISPLAY QT_QPA_PLATFORM=offscreen .venv/bin/python tests/security_test.py
+      - name: Точность распознавания сканов
+        run: .venv/bin/python tests/ocr_test.py
+
+  linux-package:
+    needs: linux-test
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'linux' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+        shell: bash
+        env:
+          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
+        run: python3 -m pip install -q --break-system-packages pillow && python3 packaging/make_icons.py
+      - run: sudo apt-get update && sudo apt-get install -y rpm binutils
+      - uses: astral-sh/setup-uv@v6
+      - name: Переносимый Python 3.12 (не зависит от glibc раннера)
+        run: |
+          uv venv -p 3.12 --managed-python .venv-build
+          uv pip install -p .venv-build/bin/python -r requirements-desktop.txt pyinstaller
+      - run: packaging/linux/build.sh
+        env:
+          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}"
+          MAINTAINER: ${{ vars.MAINTAINER }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k-studio-linux
+          path: release/*
+
+  iso:
+    needs: [linux-package, windows]
+    if: ${{ !inputs.only || inputs.only == 'all' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+        shell: bash
+        env:
+          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
+        run: python3 -m pip install -q --break-system-packages pillow && python3 packaging/make_icons.py
+      - run: sudo apt-get update && sudo apt-get install -y xorriso
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: k-studio-{linux,windows}
+          path: release
+          merge-multiple: true
+      - name: Версия из тега
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 packaging/set_version.py "${{ github.ref_name }}"
+      - name: Сборка ISO
+        run: |
+          # общий установщик для Mac собирает DMG-сборка вручную; если его нет, на диске будет пояснение
+          sh packaging/iso/make-iso.sh
+          cd build/iso && sha256sum -c --quiet SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: k-studio-iso
+          path: |
+            release/*.iso
+            release/*.iso.sha256
 
   windows:
     if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'windows' }}
@@ -48,7 +117,13 @@ jobs:
       - run: choco install innosetup tesseract -y --no-progress
       - run: powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
         env:
-          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}"
+          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}"
+          # подпись кода: сертификат .pfx в base64 и пароль; без них сборка идёт без подписи
+          WIN_SIGN_PFX_B64: ${{ secrets.WIN_SIGN_PFX_B64 }}
+          WIN_SIGN_PASSWORD: ${{ secrets.WIN_SIGN_PASSWORD }}
+      - name: Контрольные суммы
+        shell: bash
+        run: cd release && sha256sum *.exe > SHA256SUMS-windows.txt && cat SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@v4
         with:
           name: k-studio-windows
@@ -97,13 +172,23 @@ jobs:
         if: ${{ matrix.conda }}
         run: echo "TESS_PREFIX=$MAMBA_ROOT_PREFIX/envs/ocr" >> "$GITHUB_ENV"
       - run: brew install dylibbundler
+      - name: Сертификат Apple (если заданы секреты)
+        run: packaging/macos/ci-keychain.sh
+        env:
+          MAC_CERT_P12_B64: ${{ secrets.MAC_CERT_P12_B64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
       - run: packaging/macos/build.sh
         env:
-          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.0' }}"
+          VERSION: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}"
           SIGN_ID: ${{ secrets.MAC_SIGN_ID }}
           PKG_SIGN_ID: ${{ secrets.MAC_PKG_SIGN_ID }}
       - name: Имя файла по архитектуре
         run: cd release && for f in *.pkg; do mv "$f" "${f%.pkg}-$(uname -m).pkg"; done
+      - name: Контрольные суммы
+        run: cd release && shasum -a 256 *.pkg > "SHA256SUMS-$(uname -m).txt" && cat SHA256SUMS-*.txt
       - uses: actions/upload-artifact@v4
         with:
           name: k-studio-${{ matrix.os }}
@@ -111,3 +196,6 @@ jobs:
       - name: Самопроверка собранной программы
         timeout-minutes: 6
         run: '"dist/K STUDIO.app/Contents/MacOS/KStudio" --selftest'
+      - name: Убрать связку ключей
+        if: always()
+        run: packaging/macos/ci-keychain.sh cleanup

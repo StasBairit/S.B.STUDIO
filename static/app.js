@@ -1893,9 +1893,15 @@ function renderHits() {
   const s = state.search;
   if (!$("#sRes")) return;
   $("#sInfo").textContent = !s.q ? "Введите слово и нажмите Enter" : s.hits.length ? `Найдено: ${s.hits.length}. Enter — следующее, Shift+Enter — предыдущее.` : "Ничего не найдено";
-  const re = new RegExp(s.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig");
   $("#sRes").innerHTML = s.hits.slice(0, 300).map((h, k) =>
-    `<div class="res${k === s.cur ? " on" : ""}" data-k="${k}"><div class="pg">Страница ${h.page + 1}</div>${esc(h.context).replace(re, (m) => `<mark>${m}</mark>`)}</div>`).join("");
+    `<div class="res${k === s.cur ? " on" : ""}" data-k="${k}"><div class="pg">Страница ${h.page + 1}</div>${markHits(h.context, s.q)}</div>`).join("");
+}
+// Найденное ищем в исходном тексте и экранируем каждый кусок отдельно. Если подсвечивать уже
+// экранированный текст, запрос «lt» или «amp» попадает внутрь &lt; и &amp; и ломает их.
+function markHits(text, q) {
+  if (!q) return esc(text);
+  const re = new RegExp("(" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "ig");
+  return String(text ?? "").split(re).map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join("");
 }
 function redrawHits() { $$(".page-wrap").forEach((w) => { if (w.dataset.ver) drawLayer(+w.dataset.page); }); }
 function stepHit(d) {

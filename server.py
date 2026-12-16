@@ -4,6 +4,7 @@
 """
 import base64
 import copy
+import hmac
 import io
 import logging
 import math
@@ -30,7 +31,15 @@ IS_MAC = sys.platform == "darwin"
 NO_WINDOW = {"creationflags": 0x08000000} if IS_WIN else {}
 # Настольный режим: сервер принимает запросы только от своего окна (секретный токен)
 TOKEN = os.environ.get("PDFSTUDIO_TOKEN")
-VERSION = "1.0.0"
+def _read_version():
+    """Версия из файла VERSION (один источник для всех сборок: packaging/set_version.py)."""
+    try:
+        return (BASE / "VERSION").read_text(encoding="utf-8").strip() or "0.0.0"
+    except OSError:
+        return "0.0.0"
+
+
+VERSION = _read_version()
 OUR = "PEd"  # префикс имён шрифтов, которые вставляет редактор
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024
@@ -87,6 +96,10 @@ def font_kind(fontname, flags, bold=None):
 
 def _tess_env(exe):
     env = dict(os.environ)
+    # Без ограничения каждый процесс Tesseract запускает OpenMP-потоки на все ядра; параллельные
+    # процессы (рус+англ и англ, несколько страниц, ячейки таблиц) забивают процессор, и распознавание
+    # замедляется в десятки раз вплоть до таймаута. Один поток на процесс быстрее и стабильнее.
+    env["OMP_THREAD_LIMIT"] = "1"
     own = BASE / "tesseract"
     if str(exe).startswith(str(own)):
         if (own / "tessdata").exists():
@@ -385,6 +398,39 @@ def _cyr_fix(words):
     return out
 
 
+# Метки реквизитов, которые Tesseract читает латиницей целиком (ИНН -> HHH, Тел. -> Ten.).
+# В такой строке нет русских букв, и _cyr_fix её не трогает.
+LABELS = ("ИНН", "КПП", "БИК", "ОКПО", "ОКАТО", "ОКТМО", "ОГРН", "ОГРНИП", "Тел", "Тел/факс", "Факс", "Моб")
+# какие латинские буквы и цифры на скане выглядят как русские
+LOOK = {"A": "А", "B": "ВБ", "C": "С", "E": "Е", "H": "НИ", "K": "К", "M": "М", "N": "ИН", "O": "О0", "P": "Р",
+        "T": "Т", "X": "Х", "Y": "У", "a": "а", "b": "бв", "c": "с", "e": "е", "k": "к", "l": "л", "m": "м", "n": "лпи",
+        "o": "о", "p": "р", "r": "г", "u": "и", "x": "х", "y": "у", "0": "О", "6": "б", "3": "З", "/": "/"}
+
+
+def _label_fix(words, cyr_page):
+    """На русской странице латинское слово перед числом, похожее по буквам на метку реквизита
+    (HHH 00903201610033, Ten. +996 ...), заменить на метку. Только если за ним идут цифры —
+    обычные английские слова (Gen, SFF) не трогаем."""
+    if not cyr_page:
+        return words
+    out = list(words)
+    for i, w in enumerate(words[:-1]):
+        t = w[4]
+        core = t.rstrip(".:")
+        if not core or core in LABELS or not all(ch.isascii() or ch in CYR for ch in core) \
+                or all(ch in CYR for ch in core if ch.isalpha()):
+            continue
+        nxt = words[i + 1][4]
+        if sum(ch.isdigit() for ch in nxt) < 3:
+            continue
+        for lab in LABELS:
+            if len(lab) == len(core) and all(a == b or b.upper() in LOOK.get(a, "") or b in LOOK.get(a, "")
+                                              for a, b in zip(core, lab)):
+                out[i] = w[:4] + (lab + t[len(core):],)
+                break
+    return out
+
+
 def ocr_page(page):
     """Распознать скан через Tesseract (TSV). Возвращает фрагменты строк:
     слова одной строки склеиваются, а большой разрыв (колонка таблицы) — новый фрагмент.
@@ -400,10 +446,83 @@ def _tess_input(png):
     return path
 
 
+SPECK_MAX = 0.0005  # доля пикселей в мелких пятнах, выше которой скан считаем «в точку» (5 на 10 000)
+SPECK_MIN_PIXELS = 30  # и не меньше стольких пикселей: пара пылинок в ячейке таблицы — не шум
+
+
+def _box_sum(a, r):
+    """Сумма по окну (2r+1)×(2r+1) вокруг каждого пикселя для маски 0/1. Окно раскладываем
+    на строки и столбцы и складываем сдвиги в uint8 (максимум 25 помещается) — это в разы
+    быстрее интегрального изображения в int32 на странице 300 dpi."""
+    import numpy as np
+    h, w = a.shape
+    p = np.pad(a.astype(np.uint8), r)
+    k = 2 * r + 1
+    rows = p[0:h, :].copy()
+    for i in range(1, k):
+        rows += p[i:i + h, :]
+    out = rows[:, 0:w].copy()
+    for j in range(1, k):
+        out += rows[:, j:j + w]
+    return out
+
+
+def speck_share(g):
+    """Точечный шум: доля пикселей в пятнах до 2×2 с пустым кольцом 5×5 вокруг
+    (тёмные точки на бумаге и светлые в буквах). Точки, запятые и точки над «i» крупнее —
+    их не считаем. Пятна до 2×2 ловят шум и у сканов 150–200 dpi, которые для распознавания
+    увеличиваются до 300 dpi без сглаживания (точка становится пятном 1–2 пикселя).
+    Возвращает (доля, число пикселей)."""
+    import numpy as np
+    a = np.asarray(g) < 128
+    n = 0
+    for m in (a, ~a):
+        n3, n5 = _box_sum(m, 1), _box_sum(m, 2)
+        n += int((m & (n3 <= 4) & (n5 == n3)).sum())
+    return n / max(a.size, 1), n
+
+
+def ocr_prep(img):
+    """Подготовить скан для Tesseract. Возвращает серую картинку или None, если картинку
+    лучше отдать как есть (так на обычных сканах точнее).
+    1. Неровный фон. Оцениваем по уменьшенной копии: максимум по окрестности и размытие убирают
+       буквы. Тень от телефона, виньетка, засветка дают перепад фона в десятки уровней — тогда
+       делим картинку на фон и растягиваем контраст, иначе текст пропадает в тёмных краях.
+    2. Точечный шум. Если мелких пятен много — медианный фильтр 3×3, при сильном шуме два раза.
+       Без шума фильтр не применяется: на чистых сканах он слегка размывает тонкие штрихи."""
+    from PIL import Image, ImageFilter, ImageOps
+    import numpy as np
+    g = img.convert("L")
+    if g.width < 64 or g.height < 64:
+        return None
+    out = None
+    small = g.resize((max(1, g.width // 8), max(1, g.height // 8)), Image.BILINEAR)
+    bg_small = small.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(6))
+    b = np.asarray(bg_small, dtype=np.float32)
+    if np.percentile(b, 98) - np.percentile(b, 2) >= 30:
+        bg = bg_small.resize(g.size, Image.BILINEAR)
+        a = np.asarray(g, dtype=np.float32) / np.maximum(np.asarray(bg, dtype=np.float32), 1.0) * 255.0
+        out = ImageOps.autocontrast(Image.fromarray(a.clip(0, 255).astype(np.uint8)), cutoff=1)
+    cur = out or g
+    for _ in range(2):  # третий проход на тестах уже ничего не добавляет
+        share, n = speck_share(cur)
+        if share <= SPECK_MAX or n < SPECK_MIN_PIXELS:
+            break
+        cur = cur.filter(ImageFilter.MedianFilter(3))
+        out = cur
+    return out
+
+
 def ocr_start(page, threads=None):
     """Запустить Tesseract (рус+англ и англ) в фоне; результат забирает ocr_finish."""
     pix = page.get_pixmap(dpi=OCR_DPI, alpha=False, ocr=True)
-    src = _tess_input(pix.tobytes("png"))
+    prep = ocr_prep(pix.img)
+    if prep is None:
+        src = _tess_input(pix.tobytes("png"))
+    else:
+        buf = io.BytesIO()
+        prep.save(buf, "PNG", compress_level=1)
+        src = _tess_input(buf.getvalue())
     env = _tess_env(TESSERACT)
     if threads:
         env["OMP_THREAD_LIMIT"] = str(threads)
@@ -445,6 +564,8 @@ def ocr_finish(pix, procs):
         return best if bo > 0.6 else None
 
     k = 72 / OCR_DPI
+    letters = [ch for w in main for ch in w["text"] if ch.isalpha()]
+    cyr_page = bool(letters) and sum(ch in CYR for ch in letters) > len(letters) * 0.5
     lines = {}
     for w in main:
         txt = w["text"]
@@ -455,7 +576,7 @@ def ocr_finish(pix, procs):
         lines.setdefault(w["key"], []).append((x, y, x + ww, y + hh, txt))
     items = []
     for ws in lines.values():
-        ws = _cyr_fix(sorted(ws))
+        ws = _label_fix(_cyr_fix(sorted(ws)), cyr_page)
         hmed = statistics.median(w[3] - w[1] for w in ws)
         segs, cur = [], [ws[0]]
         for w in ws[1:]:
@@ -647,23 +768,58 @@ def open_bytes(data, name, pw=None, path=None):
 
 # ---------- настольный режим (окно приложения) ----------
 
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+
+
+def _same_token(v):
+    """Сравнение токена за постоянное время: по времени ответа токен не подобрать."""
+    return bool(TOKEN) and isinstance(v, str) and hmac.compare_digest(v.encode(), TOKEN.encode())
+
+
 @app.before_request
 def _check_token():
     """В настольном режиме сервер слушает только 127.0.0.1 и отвечает лишь своему окну:
     другие программы и сайты не знают токена и не могут читать или писать файлы через него."""
+    # DNS rebinding: чужой сайт направляет своё имя на 127.0.0.1 и ходит к нам как к «себе».
+    # Настоящие запросы окна и браузера приходят только на локальное имя.
+    host = (request.host or "").rsplit(":", 1)[0] if not (request.host or "").startswith("[") \
+        else (request.host or "").split("]")[0] + "]"
+    if host not in LOCAL_HOSTS:
+        abort(403, "Нет доступа")
+    # CSRF: запрос, отправленный со страницы другого сайта, браузер помечает его Origin.
+    origin = request.headers.get("Origin")
+    if origin is not None and origin != request.host_url.rstrip("/"):
+        abort(403, "Нет доступа")
     if not TOKEN:
         return None
-    if request.path == "/" and request.args.get("t") == TOKEN:
+    if request.path == "/" and _same_token(request.args.get("t")):
         return None
-    if request.cookies.get("pst") == TOKEN:
+    if _same_token(request.cookies.get("pst")):
         return None
     abort(403, "Нет доступа")
 
 
+# Окно показывает только свой код: даже если в PDF найдут способ подсунуть разметку,
+# браузер не выполнит чужой скрипт, не загрузит ничего извне и не отправит данные наружу.
+# 'unsafe-eval' нужен мосту pywebview (собирает window.pywebview.api через new Function) на всех ОС.
+# 'unsafe-inline' для скриптов НЕ разрешён: вставленные <script> и onerror= не выполнятся.
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; "
+       "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' blob:")
+
+
 @app.after_request
 def _set_token_cookie(resp):
-    if TOKEN and request.path == "/" and request.args.get("t") == TOKEN:
+    if TOKEN and request.path == "/" and _same_token(request.args.get("t")):
         resp.set_cookie("pst", TOKEN, httponly=True, samesite="Strict")
+    resp.headers["Content-Security-Policy"] = CSP
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["X-Frame-Options"] = "DENY"
+    # COOP/CORP не ставим: в Windows (WebView2) COOP переводит страницу в новый процесс,
+    # и окно теряет мост chrome.webview — «Открыть» и «Сохранить» перестают работать
+    if request.path == "/" or request.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"  # токен и документы не оседают в кеше
     return resp
 
 
@@ -1368,7 +1524,8 @@ def api_text_export(doc_id):
 def ocr_cell(page, bbox, numeric=False):
     """Распознать одну ячейку таблицы скана (одна строка текста). numeric — в столбце числа."""
     from PIL import Image, ImageOps
-    img = page.get_pixmap(dpi=OCR_DPI, clip=pymupdf.Rect(bbox), alpha=False, ocr=True).img.convert("L")
+    img = page.get_pixmap(dpi=OCR_DPI, clip=pymupdf.Rect(bbox), alpha=False, ocr=True).img
+    img = ocr_prep(img) or img.convert("L")
     from PIL import ImageFilter
     inv = ImageOps.invert(img).point(lambda v: 255 if v > 90 else 0)
     # пылинки и точки скана не считаем текстом: сужаем чернила на 1 пиксель и возвращаем обратно

@@ -7,8 +7,9 @@
 #   NOTARY_PROFILE=имя профиля из `xcrun notarytool store-credentials`
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-VERSION="${VERSION:-1.0.0}"; VERSION="${VERSION#v}"
 [ -d .venv ] || python3.12 -m venv .venv
+# версия: из тега (VERSION=v1.2.3), иначе из файла VERSION
+VERSION=$(.venv/bin/python packaging/set_version.py ${VERSION:-})
 .venv/bin/pip install -q -r requirements-desktop.txt
 
 echo "== Tesseract с библиотеками внутрь приложения"
@@ -47,7 +48,9 @@ APP="dist/K STUDIO.app"
 
 if [ -n "${SIGN_ID:-}" ]; then
   echo "== Подпись"
-  codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" "$APP"
+  codesign --force --deep --options runtime --timestamp --entitlements packaging/macos/entitlements.plist \
+    --sign "$SIGN_ID" "$APP"
+  codesign --verify --deep --strict "$APP"
 fi
 
 echo "== Установщик .pkg (в /Applications)"
@@ -58,5 +61,6 @@ pkgbuild --component "$APP" --install-location /Applications --identifier app.ku
 if [ -n "${NOTARY_PROFILE:-}" ]; then
   xcrun notarytool submit "$PKG" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$PKG"
+  xcrun stapler validate "$PKG"
 fi
 ls -lh release/

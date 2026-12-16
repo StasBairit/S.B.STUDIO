@@ -3,12 +3,45 @@
 # Запуск из корня проекта:  powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..\..")
-$Version = if ($env:VERSION) { $env:VERSION } else { "1.0.0" }
+
+# Подпись кода (Authenticode). Включается, если заданы WIN_SIGN_PFX_B64 (сертификат .pfx в base64)
+# и WIN_SIGN_PASSWORD. Подписанный файл Windows не принимает за неизвестный, а подмену видно:
+# у изменённого .exe подпись перестаёт сходиться. Без сертификата сборка идёт как раньше.
+$SignPfx = $null
+function Find-SignTool {
+  $kits = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+  $t = Get-ChildItem $kits -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1
+  if (-not $t) { throw "signtool.exe не найден (нужен Windows SDK)" }
+  return $t.FullName
+}
+function Sign-File($path) {
+  if (-not $SignPfx) { return }
+  Write-Host "   подпись: $path"
+  & $script:SignTool sign /fd SHA256 /td SHA256 /tr "http://timestamp.digicert.com" /f $SignPfx /p $env:WIN_SIGN_PASSWORD $path
+  if ($LASTEXITCODE -ne 0) { throw "Не удалось подписать $path" }
+  & $script:SignTool verify /pa $path | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Подпись не проходит проверку: $path" }
+}
+if ($env:WIN_SIGN_PFX_B64) {
+  if (-not $env:WIN_SIGN_PASSWORD) { throw "Задан WIN_SIGN_PFX_B64, но нет WIN_SIGN_PASSWORD" }
+  $script:SignTool = Find-SignTool
+  $tmpDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+  $SignPfx = Join-Path $tmpDir "k-studio-sign.pfx"
+  [IO.File]::WriteAllBytes($SignPfx, [Convert]::FromBase64String($env:WIN_SIGN_PFX_B64))
+  Write-Host "== Подпись кода включена ($script:SignTool)"
+} else {
+  Write-Host "== Подпись кода выключена: нет WIN_SIGN_PFX_B64"
+}
 
 Write-Host "== Окружение Python"
 if (-not (Test-Path .venv)) { py -3.12 -m venv .venv }
 .\.venv\Scripts\python -m pip install -q --upgrade pip
 .\.venv\Scripts\python -m pip install -q -r requirements-desktop.txt
+# версия: из тега (VERSION=v1.2.3), иначе из файла VERSION
+$Version = (& .\.venv\Scripts\python packaging\set_version.py $env:VERSION).Trim()
+if ($LASTEXITCODE -ne 0) { throw "Неверная версия: $env:VERSION" }
+Write-Host "== Версия $Version"
 
 Write-Host "== Tesseract (сборка UB Mannheim, Apache 2.0)"
 $tess = "build\tesseract"
@@ -30,10 +63,42 @@ if (-not (Test-Path "$tess\tesseract.exe")) {
   Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata" -OutFile "$tess\tessdata\rus.traineddata"
 }
 
+Write-Host "== Microsoft Edge WebView2 (загрузчик для установщика)"
+# маленький онлайн-загрузчик Microsoft; установщик запускает его, только если WebView2 нет
+if (-not (Test-Path build\MicrosoftEdgeWebview2Setup.exe)) {
+  $wv2 = if ($env:WEBVIEW2_URL) { $env:WEBVIEW2_URL } else { "https://go.microsoft.com/fwlink/p/?LinkId=2124703" }
+  Invoke-WebRequest $wv2 -OutFile build\MicrosoftEdgeWebview2Setup.exe
+}
+$sig = Get-AuthenticodeSignature build\MicrosoftEdgeWebview2Setup.exe
+if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+  throw "Загрузчик WebView2 без действительной подписи Microsoft: $($sig.Status)"
+}
+
 Write-Host "== PyInstaller"
 .\.venv\Scripts\python -m PyInstaller packaging\k-studio.spec --distpath dist --workpath build\pyi --noconfirm --log-level WARN
 
-Write-Host "== Установщик"
-New-Item -ItemType Directory -Force release | Out-Null
-iscc /DAppVersion=$Version packaging\windows\k-studio.iss
-Get-ChildItem release
+try {
+  # программу подписываем до упаковки: в установщик попадает уже подписанный KStudio.exe
+  Sign-File "dist\KStudio\KStudio.exe"
+
+  Write-Host "== Установщик"
+  New-Item -ItemType Directory -Force release | Out-Null
+  $isccArgs = @("/DAppVersion=$Version")
+  if ($SignPfx) {
+    # Inno подписывает и установщик, и деинсталлятор (unins000.exe) — сам он вызовет эту команду
+    $isccArgs += "/DSignCmd"
+    # $q и $f подставляет сам Inno (кавычка и путь к файлу): кавычки внутри аргумента PowerShell 5 теряет
+    $isccArgs += '/Skstudio=$q' + $script:SignTool + '$q sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $q' + $SignPfx + '$q /p $q' + $env:WIN_SIGN_PASSWORD + '$q $f'
+  }
+  iscc @isccArgs packaging\windows\k-studio.iss
+  if ($LASTEXITCODE -ne 0) { throw "Inno Setup завершился с ошибкой" }
+  if ($SignPfx) {
+    Get-ChildItem release\*Setup.exe | ForEach-Object {
+      & $script:SignTool verify /pa $_.FullName | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "Подпись установщика не проходит проверку: $($_.Name)" }
+    }
+  }
+  Get-ChildItem release
+} finally {
+  if ($SignPfx -and (Test-Path $SignPfx)) { Remove-Item $SignPfx -Force }  # ключ не остаётся на диске
+}
