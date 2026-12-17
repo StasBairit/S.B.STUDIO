@@ -59,6 +59,26 @@ Root: HKLM; Subkey: "Software\Classes\KStudio.Document\DefaultIcon"; ValueType: 
 Root: HKLM; Subkey: "Software\Classes\KStudio.Document\shell\open\command"; ValueType: string; ValueData: """{app}\KStudio.exe"" ""%1"""
 Root: HKLM; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
 Root: HKLM; Subkey: "Software\Classes\.pdf"; ValueType: string; ValueData: "KStudio.Document"; Tasks: assoc; Flags: uninsdeletevalue
+; Word / Excel / PowerPoint — только в «Открыть с помощью», программу по умолчанию не меняем
+Root: HKLM; Subkey: "Software\Classes\.docx\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.doc\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.docm\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.dotx\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.dot\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.rtf\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.odt\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.xlsx\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.xls\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.xlsm\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.xltx\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.ods\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.csv\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.pptx\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.ppt\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.pptm\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.ppsx\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.pps\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Classes\.odp\OpenWithProgids"; ValueType: string; ValueName: "KStudio.Document"; ValueData: ""; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Установка Microsoft Edge WebView2 (нужен интернет)..."; Check: NeedsWebView2; Flags: waituntilterminated

@@ -147,6 +147,9 @@ def find_recovery():
     return found
 
 
+OPEN_TYPES = "PDF и Office (*.pdf;" + ";".join("*" + e for e in sorted(server.OFFICE_EXT)) + ")"
+
+
 class Api:
     """Мост для страницы: window.pywebview.api.*"""
 
@@ -156,7 +159,10 @@ class Api:
 
     def open_dialog(self):
         r = window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True,
-                                      file_types=("PDF (*.pdf)", "Все файлы (*.*)"))
+                                      file_types=(OPEN_TYPES, "PDF (*.pdf)",
+                                                  "Word (*.docx;*.doc;*.docm;*.dotx;*.dot;*.rtf;*.odt;*.txt)",
+                                                  "Excel (*.xlsx;*.xls;*.xlsm;*.xltx;*.ods;*.csv)",
+                                                  "PowerPoint (*.pptx;*.ppt;*.pptm;*.ppsx;*.pps;*.odp)", "Все файлы (*.*)"))
         return list(r) if r else None  # несколько файлов — каждый в своей вкладке
 
     def save_dialog(self, name, file_type):
@@ -191,10 +197,11 @@ def preopen(argv):
     """PDF из командной строки открываем сразу, без диалогов."""
     for a in argv:
         p = Path(a)
-        if p.suffix.lower() == ".pdf" and p.is_file():
+        if p.suffix.lower() in (".pdf", *server.OFFICE_EXT) and p.is_file():
             try:
                 with server.app.test_request_context():
-                    r = server.open_bytes(p.read_bytes(), p.name, None, str(p.resolve()))
+                    r = (server.open_bytes(p.read_bytes(), p.name, None, str(p.resolve())) if p.suffix.lower() == ".pdf"
+                         else server.open_office(p.read_bytes(), p.name))
                 data = r.get_json() if hasattr(r, "get_json") else r[0].get_json()
                 return data.get("id")
             except Exception:

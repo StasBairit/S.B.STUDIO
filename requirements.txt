@@ -7,4 +7,6 @@ pillow
 numpy
 python-docx
 openpyxl
+xlrd
+olefile
 python-pptx

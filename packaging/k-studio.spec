@@ -18,7 +18,7 @@ datas = [
 ]
 # шаблоны Word/PowerPoint и библиотека PDFium
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
-for pkg in ("docx", "pptx", "openpyxl"):
+for pkg in ("docx", "pptx", "openpyxl", "xlrd", "olefile"):
     datas += collect_data_files(pkg)
 datas += collect_data_files("pypdfium2_raw") + collect_data_files("pypdfium2")
 pdfium_bins = collect_dynamic_libs("pypdfium2_raw")
@@ -26,7 +26,7 @@ tess = ROOT / "build" / "tesseract"
 if tess.exists() and not sys.platform.startswith("linux"):  # на Linux — системный tesseract-ocr (зависимость пакета)
     datas.append((str(tess), "tesseract"))
 
-hidden = ["webview", "selftest", "pdfcore", "convert", "office2pdf", "printing", "docx", "openpyxl", "pptx"]
+hidden = ["webview", "selftest", "pdfcore", "convert", "office2pdf", "printing", "docx", "openpyxl", "pptx", "xlrd", "olefile"]
 if sys.platform.startswith("linux"):
     hidden += ["webview.platforms.qt", "qtpy", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore", "PySide6.QtWebChannel"]
 elif IS_WIN:
@@ -107,7 +107,13 @@ if IS_MAC:
                  info_plist={
                      "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION, "NSHighResolutionCapable": True,
                      "CFBundleDocumentTypes": [{"CFBundleTypeName": "PDF", "CFBundleTypeRole": "Editor",
-                                                "LSItemContentTypes": ["com.adobe.pdf"], "LSHandlerRank": "Alternate"}],
+                                                "LSItemContentTypes": ["com.adobe.pdf"], "LSHandlerRank": "Alternate"},
+                                               {"CFBundleTypeName": "Office", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
+                                                "LSItemContentTypes": ["org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc",
+                                                                       "org.openxmlformats.spreadsheetml.sheet", "com.microsoft.excel.xls",
+                                                                       "org.openxmlformats.presentationml.presentation",
+                                                                       "com.microsoft.powerpoint.ppt", "public.rtf",
+                                                                       "org.oasis-open.opendocument.text"]}],
                  })
 
 if sys.platform.startswith("linux"):

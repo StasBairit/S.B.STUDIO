@@ -359,8 +359,11 @@ async function deskSaveDialog(name) {
 async function openPath(path, password = null) {
   try {
     toast("Открываю…");
-    loadDoc(await api("/api/open-path", { json: { path, password } }));
-    toast("Открыт: " + state.doc.name);
+    if (OFFICE_RE.test(path)) toast("Конвертирую в PDF…", false, 120000);
+    const r = await api("/api/open-path", { json: { path, password } });
+    loadDoc(r);
+    if (r.converted) setDirty(true);
+    toast("Открыт: " + state.doc.name + (r.via ? " (" + r.via + ")" : ""));
   } catch (e) {
     if (!e.data?.needPassword) return toast(e.message, true);
     $("#toast").className = "";
@@ -374,7 +377,10 @@ async function openPath(path, password = null) {
 }
 
 // ---------- открытие / сохранение / печать ----------
-const PDF_TYPES = [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }];
+const OFFICE_RE = /\.(docx?|docm|dotx?|dotm|rtf|odt|txt|xlsx?|xlsm|xltx?|xltm|ods|csv|pptx?|pptm|ppsx?|ppsm|potx?|potm|odp)$/i;
+const PDF_TYPES = [
+  { description: "PDF и Office", accept: { "application/pdf": [".pdf"], "application/octet-stream": [".docx", ".doc", ".rtf", ".odt", ".xlsx", ".xls", ".ods", ".csv", ".pptx", ".ppt", ".odp", ".txt"] } },
+];
 
 async function openDialog() {
   // можно выбрать сразу несколько файлов — каждый откроется в своей вкладке
@@ -404,7 +410,10 @@ async function openFile(file, handle = null, password = null) {
   if (password) fd.append("password", password);
   try {
     toast("Открываю…");
-    loadDoc(await api("/api/open", { method: "POST", body: fd }), handle);
+    if (OFFICE_RE.test(file.name)) toast("Конвертирую в PDF…", false, 120000);
+    const r = await api("/api/open", { method: "POST", body: fd });
+    loadDoc(r, r.converted ? null : handle);
+    if (r.converted) { setDirty(true); return toast("Открыт: " + state.doc.name + (r.via ? " (" + r.via + ")" : "")); }
     toast("Открыт: " + state.doc.name + (password ? " (пароль снят на время работы — при сохранении его можно поставить снова: «Защита паролем»)" : ""), false, password ? 6000 : 0);
   } catch (e) {
     if (!e.data?.needPassword) return toast(e.message, true);
@@ -2356,7 +2365,7 @@ $("#docTabs").addEventListener("click", (e) => {
 });
 $("#fMerge").addEventListener("change", (e) => { mergeFiles([...e.target.files]); e.target.value = ""; });
 $("#fInsert").addEventListener("change", (e) => { mergeFiles([...e.target.files], +e.target.dataset.after); e.target.value = ""; });
-$("#fOffice").addEventListener("change", (e) => { officeFile(e.target.files[0]); e.target.value = ""; });
+$("#fOffice").addEventListener("change", async (e) => { const fs = [...e.target.files]; e.target.value = ""; for (const f of fs) await officeFile(f); });
 $("#fImgs").addEventListener("change", (e) => { imagesToPdf([...e.target.files]); e.target.value = ""; });
 if (localStorage.getItem("spread")) document.body.classList.add("spread");
 $("#fImg").addEventListener("change", (e) => { imageFile(e.target.files[0]); e.target.value = ""; });
@@ -2413,9 +2422,9 @@ viewer.addEventListener("drop", async (e) => {
   viewer.classList.remove("drag");
   const files = [...e.dataTransfer.files];
   const pdfs = files.filter((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name));
-  const office = files.find((f) => /\.(docx?|odt|rtf|txt|xlsx?|ods|csv|pptx?|odp)$/i.test(f.name));
+  const office = files.filter((f) => OFFICE_RE.test(f.name));
   const img = files.find((f) => /^image\//.test(f.type));
-  if (!pdfs.length && office) return officeFile(office);
+  if (!pdfs.length && office.length) { for (const f of office) await (f.pywebviewFullPath ? openPath(f.pywebviewFullPath) : officeFile(f)); return; }
   if (!pdfs.length && img && state.doc) return imageFile(img);
   if (!pdfs.length && img) return imagesToPdf(files.filter((f) => /^image\//.test(f.type)));
   if (!pdfs.length) return toast("Это не PDF", true);

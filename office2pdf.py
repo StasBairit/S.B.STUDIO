@@ -45,7 +45,10 @@ if ($kind -eq 'word') {
   finally { $app.Quit() }
 }
 """
-KIND = {".doc": "word", ".docx": "word", ".odt": "word", ".rtf": "word", ".txt": "word",
+KIND = {".dot": "word", ".docm": "word", ".dotx": "word", ".dotm": "word", ".xlt": "excel", ".xlsm": "excel",
+        ".xltx": "excel", ".xltm": "excel", ".pps": "ppt", ".pot": "ppt", ".pptm": "ppt", ".ppsx": "ppt", ".ppsm": "ppt",
+        ".potx": "ppt", ".potm": "ppt",
+        ".doc": "word", ".docx": "word", ".odt": "word", ".rtf": "word", ".txt": "word",
         ".xls": "excel", ".xlsx": "excel", ".ods": "excel", ".csv": "excel",
         ".ppt": "ppt", ".pptx": "ppt", ".odp": "ppt"}
 PROGID = {"word": "Word.Application", "excel": "Excel.Application", "ppt": "PowerPoint.Application"}
@@ -490,9 +493,43 @@ def _decode(data):
     return data.decode("latin-1")
 
 
+# шаблоны, файлы с макросами и показы — те же форматы внутри; приводим к обычному виду
+FAMILY = {".docm": ".docx", ".dotx": ".docx", ".dotm": ".docx", ".dot": ".doc",
+          ".xlsm": ".xlsx", ".xltx": ".xlsx", ".xltm": ".xlsx", ".xlt": ".xls",
+          ".pptm": ".pptx", ".ppsx": ".pptx", ".ppsm": ".pptx", ".potx": ".pptx", ".potm": ".pptx",
+          ".pps": ".ppt", ".pot": ".ppt"}
+MAIN_CT = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+           ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+           ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"}
+EXTS = {".doc", ".docx", ".odt", ".rtf", ".txt", ".xls", ".xlsx", ".ods", ".csv", ".ppt", ".pptx", ".odp", *FAMILY}
+
+
+def _as_plain_ooxml(data, ext):
+    """.docm/.dotx/.pptm/.ppsx… → тот же zip с типом обычного документа (иначе python-docx/pptx не откроют)."""
+    import re
+    import zipfile
+    base = FAMILY.get(ext, ext)
+    if base not in MAIN_CT or ext == base:
+        return data
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for it in src.infolist():
+            b = src.read(it)
+            if it.filename == "[Content_Types].xml":
+                b = re.sub(rb'(PartName="/(?:word/document|xl/workbook|ppt/presentation)\.xml"\s+ContentType=")[^"]+"',
+                           lambda m: m.group(1) + MAIN_CT[base].encode() + b'"', b)
+            z.writestr(it, b)
+    return out.getvalue()
+
+
 def builtin(data, ext, find_font):
-    f = {".docx": _docx, ".xlsx": _xlsx, ".pptx": _pptx, ".txt": _txt, ".csv": _csv}[ext]
+    data = _as_plain_ooxml(data, ext)
+    ext = FAMILY.get(ext, ext)
+    f = {".docx": _docx, ".xlsx": _xlsx, ".pptx": _pptx, ".txt": _txt, ".csv": _csv, **LEGACY}.get(ext)
     try:
+        if f is None:  # .odt / .ods / .odp
+            return _odf(data, ext, find_font)
         return f(data, find_font)
     except Exception as e:
         raise OfficeError(f"Не удалось прочитать файл: {e}") from e
@@ -525,9 +562,328 @@ def convert(data, ext, soffice, find_font):
                 return via_soffice(soffice, src, tmp), "LibreOffice"
             except (OfficeError, subprocess.TimeoutExpired, OSError) as e:
                 errors.append(str(e))
-    if ext in BUILTIN:
+    if FAMILY.get(ext, ext) in BUILTIN:
         return builtin(data, ext, find_font), "встроенный конвертер"
-    raise OfficeError(f"Формат {ext} без Microsoft Office или LibreOffice не открыть. "
-                      "Сохраните файл как .docx / .xlsx / .pptx — их программа конвертирует сама." +
-                      (" (" + "; ".join(errors)[:200] + ")" if errors else ""))
+    raise OfficeError(f"Формат {ext} не поддерживается." + (" (" + "; ".join(errors)[:200] + ")" if errors else ""))
 
+
+
+# ---------- старые и открытые форматы: .doc, .xls, .ppt, .rtf, .odt, .ods, .odp ----------
+def _blocks_to_pdf(blocks, find_font, size=(595, 842)):
+    """blocks: ("p", текст, жирный, кегль, выравнивание) | ("table", [[текст]]) | ("page",)."""
+    w = Writer(find_font, size)
+    for b in blocks:
+        if b[0] == "page":
+            w.new_page()
+        elif b[0] == "table":
+            w.table([[([(c, "serif", 10, (0, 0, 0))], "left") for c in r] for r in b[1]])
+        else:
+            _, text, bold, sz, al = b
+            w.paragraph([(text, "serif-bold" if bold else "serif", sz, (0, 0, 0))], al, after=4)
+    return w.result()
+
+
+def _doc_text(data):
+    """Текст документа Word 97–2003 (.doc) по таблице фрагментов (piece table)."""
+    import struct
+    import olefile
+    ole = olefile.OleFileIO(io.BytesIO(data))
+    wd = ole.openstream("WordDocument").read()
+    flags = struct.unpack_from("<H", wd, 0x0A)[0]
+    table = ole.openstream("1Table" if flags & 0x0200 else "0Table").read()
+    fc_clx, lcb_clx = struct.unpack_from("<II", wd, 0x01A2)
+    clx = table[fc_clx:fc_clx + lcb_clx]
+    i = 0
+    while i < len(clx) and clx[i] == 0x01:  # Prc — пропускаем
+        i += 3 + struct.unpack_from("<H", clx, i + 1)[0]
+    if i >= len(clx) or clx[i] != 0x02:
+        raise OfficeError("не найден текст документа")
+    lcb = struct.unpack_from("<I", clx, i + 1)[0]
+    plc = clx[i + 5:i + 5 + lcb]
+    n = (lcb - 4) // 12
+    cps = struct.unpack_from(f"<{n + 1}I", plc, 0)
+    out = []
+    for k in range(n):
+        fc = struct.unpack_from("<I", plc, 4 * (n + 1) + 8 * k + 2)[0]
+        cnt = cps[k + 1] - cps[k]
+        if fc & 0x40000000:
+            off = (fc & 0x3FFFFFFF) // 2
+            out.append(wd[off:off + cnt].decode("cp1252", "replace"))
+        else:
+            out.append(wd[fc:fc + 2 * cnt].decode("utf-16-le", "replace"))
+    text = "".join(out)
+    # поля: {\x13 код \x14 результат \x15} — оставляем только результат
+    res, depth, skip = [], 0, []
+    for ch in text:
+        if ch == "\x13":
+            skip.append(True)
+        elif ch == "\x14":
+            if skip:
+                skip[-1] = False
+        elif ch == "\x15":
+            if skip:
+                skip.pop()
+        elif not (skip and skip[-1]):
+            res.append(ch)
+    return "".join(res)
+
+
+def _doc(data, find_font):
+    """Word 97–2003: абзацы и таблицы. В таблице ячейка кончается \x07, строка — ещё одним \x07."""
+    blocks, para, cells, rows, prev = [], [], [], [], ""
+    for ch in _doc_text(data):
+        if ch == "\x07":
+            if prev == "\x07" and not para:
+                rows.append(cells); cells = []
+            else:
+                cells.append("".join(para).strip()); para = []
+        elif ch == "\r":
+            if cells:
+                para.append("\n")
+            else:
+                if rows:
+                    blocks.append(("table", rows)); rows = []
+                blocks.append(("p", "".join(para).strip(), False, 11, "left")); para = []
+        elif ch == "\x0c":
+            blocks.append(("page",))
+        elif ch == "\x0b":
+            para.append("\n")
+        elif ch >= " " or ch == "\t":
+            para.append(ch)
+        prev = ch
+    if cells:
+        rows.append(cells)
+    if rows:
+        blocks.append(("table", rows))
+    if para:
+        blocks.append(("p", "".join(para).strip(), False, 11, "left"))
+    return _blocks_to_pdf(blocks, find_font)
+
+
+def _xls(data, find_font):
+    import xlrd
+    wb = xlrd.open_workbook(file_contents=data)
+    w = None
+    for sh in wb.sheets():
+        if not sh.nrows:
+            continue
+        rows = []
+        for r in range(sh.nrows):
+            row = []
+            for c in range(sh.ncols):
+                cell = sh.cell(r, c)
+                v = cell.value
+                if cell.ctype == xlrd.XL_CELL_DATE:
+                    try:
+                        v = xlrd.xldate.xldate_as_datetime(v, wb.datemode).strftime("%d.%m.%Y")
+                    except Exception:
+                        pass
+                elif cell.ctype == xlrd.XL_CELL_NUMBER:
+                    v = str(int(v)) if float(v).is_integer() else f"{v:.2f}".rstrip("0").rstrip(".")
+                al = "right" if cell.ctype == xlrd.XL_CELL_NUMBER else "left"
+                row.append(([(str(v), "sans", 9, (0, 0, 0))], al))
+            rows.append(row)
+        if w is None:
+            w = Writer(find_font, (842, 595) if sh.ncols > 6 else (595, 842), (36,) * 4)
+        w.new_page()
+        w.paragraph([(sh.name, "sans-bold", 12, (0, 0, 0))], after=6)
+        w.table(rows)
+    return (w or Writer(find_font)).result()
+
+
+def _ppt(data, find_font):
+    """Текст презентации PowerPoint 97–2003 (.ppt): по слайдам."""
+    import struct
+    import olefile
+    s = olefile.OleFileIO(io.BytesIO(data)).openstream("PowerPoint Document").read()
+    slides, cur = [], None
+
+    def walk(a, b):
+        nonlocal cur
+        i = a
+        while i + 8 <= b:
+            ver, typ, ln = struct.unpack_from("<HHI", s, i)
+            body = i + 8
+            if typ == 0x03F3:  # SlidePersistAtom — начало текста следующего слайда
+                cur = []
+                slides.append(cur)
+            elif typ in (0x0FA0, 0x0FA8):
+                if cur is None:
+                    cur = []
+                    slides.append(cur)
+                cur.append(s[body:body + ln].decode("utf-16-le" if typ == 0x0FA0 else "cp1252", "replace"))
+            elif ver & 0xF == 0xF and typ in (0x03E8, 0x0FF0):  # Document, SlideListWithText
+                walk(body, body + ln)
+            i = body + ln
+
+    def walk_slides(a, b, inside=False):
+        """Запасной путь: текст лежит прямо в контейнерах слайдов (Slide → … → TextCharsAtom)."""
+        nonlocal cur
+        i = a
+        while i + 8 <= b:
+            ver, typ, ln = struct.unpack_from("<HHI", s, i)
+            body = i + 8
+            if ver & 0xF == 0xF:
+                if typ == 0x03EE:  # Slide
+                    cur = []
+                    slides.append(cur)
+                    walk_slides(body, body + ln, True)
+                elif typ not in (0x03F8, 0x03F0, 0x0FC9):  # образцы слайдов, заметки, служебное — пропускаем
+                    walk_slides(body, body + ln, inside)
+            elif inside and typ in (0x0FA0, 0x0FA8):
+                cur.append(s[body:body + ln].decode("utf-16-le" if typ == 0x0FA0 else "cp1252", "replace"))
+            i = body + ln
+
+    walk(0, len(s))
+    if not any(t.strip() for sl in slides for t in sl):
+        slides.clear()
+        cur = None
+        walk_slides(0, len(s))
+    slides = [sl for sl in slides if any(t.strip() for t in sl)] or [[""]]
+    w = Writer(find_font, (720, 540), (48,) * 4)
+    for sl in slides:
+        w.new_page()
+        for k, t in enumerate(sl):
+            for line in t.replace("\x0b", "\r").split("\r"):
+                w.paragraph([(line, "sans-bold" if k == 0 else "sans", 26 if k == 0 else 18, (0, 0, 0))], after=6)
+    return w.result()
+
+
+def _rtf(data, find_font):
+    """RTF: текст по абзацам (\\par), кодировка из \\ansicpg, \\uN и \\'xx."""
+    import re
+    s = data.decode("latin-1")
+    m = re.search(r"\\ansicpg(\d+)", s)
+    enc = f"cp{m.group(1)}" if m else "cp1251"
+    out, stack, skip, uc, i = [], [], False, 1, 0
+    paras, cur = [], []
+    destinations = {"fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer", "listtable",
+                    "listoverridetable", "rsidtbl", "generator", "themedata", "colorschememapping", "latentstyles",
+                    "datastore", "xmlnstbl", "object", "fldinst"}
+    pend = bytearray()
+    fallback = [0]  # после \uN пропускаем uc «запасных» символов
+
+    def flush_bytes():
+        if pend:
+            cur.append(pend.decode(enc, "replace")); pend.clear()
+
+    while i < len(s):
+        ch = s[i]
+        if ch == "{":
+            stack.append(skip); i += 1
+        elif ch == "}":
+            flush_bytes(); skip = stack.pop() if stack else False; i += 1
+        elif ch == "\\":
+            m = re.match(r"\\([a-zA-Z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\(.)", s[i:])
+            i += m.end()
+            if m.group(3):
+                if fallback[0]:
+                    fallback[0] -= 1
+                elif not skip:
+                    pend.append(int(m.group(3), 16))
+                continue
+            flush_bytes()
+            word, arg, sym = m.group(1), m.group(2), m.group(4)
+            if sym:
+                if sym == "*":
+                    skip = True
+                elif not skip and sym in "\\{}":
+                    cur.append(sym)
+                continue
+            if word in destinations:
+                skip = True
+            elif skip:
+                continue
+            elif word in ("par", "line", "row"):
+                paras.append("".join(cur)); cur = []
+            elif word == "tab" or word == "cell":
+                cur.append("\t")
+            elif word == "uc":
+                uc = int(arg or 1)
+            elif word == "u":
+                cur.append(chr(int(arg) % 65536)); fallback[0] = uc
+        elif ch in "\r\n":
+            i += 1
+        else:
+            if fallback[0]:
+                fallback[0] -= 1
+            elif not skip:
+                flush_bytes(); cur.append(ch)
+            i += 1
+    flush_bytes()
+    if cur:
+        paras.append("".join(cur))
+    return _blocks_to_pdf([("p", p.strip(), False, 11, "left") for p in paras], find_font)
+
+
+def _odf(data, ext, find_font):
+    """OpenDocument (.odt, .ods, .odp): текст, таблицы, слайды."""
+    import zipfile
+    from xml.etree import ElementTree as ET
+    ns = {"text": "urn:oasis:names:tc:opendocument:xmlns:text:1.0",
+          "table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
+          "draw": "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0",
+          "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0"}
+    root = ET.fromstring(zipfile.ZipFile(io.BytesIO(data)).read("content.xml"))
+    T = lambda tag: "{%s}%s" % (ns[tag.split(":")[0]], tag.split(":")[1])  # noqa: E731
+
+    def text_of(el):
+        parts = []
+        for t in el.iter():
+            if t.tag == T("text:s"):
+                parts.append(" " * int(t.get(T("text:c"), 1)))
+            elif t.tag == T("text:tab"):
+                parts.append("\t")
+            elif t.tag == T("text:line-break"):
+                parts.append("\n")
+            if t.text and t.tag not in (T("text:s"),):
+                parts.append(t.text)
+            if t.tail and t is not el:
+                parts.append(t.tail)
+        return "".join(parts)
+
+    def table(el):
+        rows = []
+        for r in el.iter(T("table:table-row")):
+            row = []
+            for c in r.findall(T("table:table-cell")):
+                rep = min(int(c.get(T("table:number-columns-repeated"), 1)), 50)
+                v = "\n".join(text_of(p) for p in c.findall(T("text:p")))
+                row += [v] * rep
+            while row and not row[-1]:
+                row.pop()
+            if row:
+                rows.append(row)
+        return rows
+
+    body = root.find(T("office:body"))
+    blocks = []
+    if ext == ".odp":
+        for pg in body.iter(T("draw:page")):
+            blocks.append(("page",))
+            for k, p in enumerate(pg.iter(T("text:p"))):
+                blocks.append(("p", text_of(p), k == 0, 24 if k == 0 else 16, "left"))
+        return _blocks_to_pdf(blocks[1:] if blocks and blocks[0] == ("page",) else blocks, find_font, (720, 540))
+    if ext == ".ods":
+        for t in body.iter(T("table:table")):
+            if blocks:
+                blocks.append(("page",))
+            blocks.append(("p", t.get(T("table:name"), ""), True, 12, "left"))
+            blocks.append(("table", table(t)))
+        return _blocks_to_pdf(blocks, find_font, (842, 595))
+    doc = body.find(T("office:text"))
+    for el in list(doc):
+        if el.tag == T("text:h"):
+            blocks.append(("p", text_of(el), True, 14, "left"))
+        elif el.tag == T("text:p"):
+            blocks.append(("p", text_of(el), False, 11, "left"))
+        elif el.tag == T("text:list"):
+            for p in el.iter(T("text:p")):
+                blocks.append(("p", "• " + text_of(p), False, 11, "left"))
+        elif el.tag == T("table:table"):
+            blocks.append(("table", table(el)))
+    return _blocks_to_pdf(blocks, find_font)
+
+
+LEGACY = {".doc": _doc, ".xls": _xls, ".ppt": _ppt, ".rtf": _rtf}
+BUILTIN |= set(LEGACY) | {".odt", ".ods", ".odp"}

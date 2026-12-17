@@ -257,6 +257,22 @@ def run(window, tmp, src, scan):
             got = (r.get("item") or {}).get("text", "")
             check("распознавание строки по щелчку (пропущенный текст)", got.replace(" ", "").upper() == "ОСОО", got or str(r)[:120])
 
+        # файл Word открывается обычным «Открыть» (как двойной щелчок по .docx) — сразу во вкладке как PDF
+        try:
+            from docx import Document
+            wd = Document()
+            wd.add_paragraph("Отчёт из Word для вкладки")
+            wpath = tmp / "отчёт.docx"
+            wd.save(wpath)
+            js(f"openPath({str(wpath)!r})")
+            ok = wait_for("state.doc && state.doc.name === 'отчёт.pdf'", 90)
+            js("window.__w=null; fetch(`/api/${state.doc.id}/words/0`).then(r=>r.json()).then(v=>window.__w=v)")
+            w = wait_for("window.__w", 30) or {}
+            txt = " ".join(i.get("text", "") for i in w.get("items", []))
+            check("Word (.docx) открывается через «Открыть»", ok and "Отчёт" in txt and "вкладки" in txt, txt[:60] or js("document.querySelector('#toast').textContent"))
+        except Exception as e:
+            check("Word (.docx) открывается через «Открыть»", False, repr(e)[:200])
+
         # восстановление после сбоя: подкладываем черновик «упавшего» запуска
         fake = tmp / "crash"
         fake.mkdir()
