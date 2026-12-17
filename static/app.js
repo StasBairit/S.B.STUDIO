@@ -1458,8 +1458,11 @@ function placeAt(e, layer) {
   const req = pl.kind === "stamp"
     ? commit("annot", { page: i, type: "stamp", bbox, png: pl.url, author: drawVals().author }, i)
     : commit("image", { page: i, bbox, png: pl.url }, i);
-  req.then((r) => r && toast(pl.kind === "image" ? "Изображение вставлено." : "Готово. Щёлкните ещё раз, чтобы поставить ещё; Esc — закончить.", false, 3500));
-  if (pl.kind === "image") setTool("select");
+  // один щелчок — одна подпись/штамп/картинка: иначе, пока страница перерисовывается,
+  // повторные щелчки ставят лишние копии. Ещё одну — снова через инструмент.
+  $(".ghost-sig")?.remove();
+  setTool("select");
+  req.then((r) => r && toast({ image: "Изображение вставлено.", sign: "Подпись поставлена.", stamp: "Штамп поставлен." }[pl.kind] || "Готово.", false, 2500));
 }
 function moveGhost(e) {
   if (state.tool !== "place" || !state.place) return;
@@ -1475,7 +1478,8 @@ function moveGhost(e) {
   }
   const [x, y] = layerPoint(e, layer);
   const w = state.place.w * state.zoom;
-  Object.assign(g.style, { width: w + "px", left: x - w / 2 + "px", top: y - w / state.place.aspect / 2 + "px" });
+  const h = w / state.place.aspect;
+  Object.assign(g.style, { width: w + "px", height: h + "px", left: x - w / 2 + "px", top: y - h / 2 + "px" });
 }
 
 async function imageFile(file) {
@@ -2021,7 +2025,7 @@ async function signDlg() {
   const img = new Image();
   img.src = url;
   await img.decode();
-  setPlaceMode({ kind: "sign", url, w: +f.w.value, aspect: img.width / img.height }, "Щёлкните по странице, куда поставить подпись. Esc — закончить.");
+  setPlaceMode({ kind: "sign", url, w: +f.w.value, aspect: img.width / img.height }, "Щёлкните по странице, куда поставить подпись. Esc — отмена.");
 }
 
 const sigPad = { canvas: null, empty: true };
@@ -2134,7 +2138,7 @@ async function stampDlg() {
   const img = new Image();
   img.src = url;
   await img.decode();
-  setPlaceMode({ kind: "stamp", url, w: +f.w.value, aspect: img.width / img.height }, "Щёлкните по странице, куда поставить штамп. Esc — закончить.");
+  setPlaceMode({ kind: "stamp", url, w: +f.w.value, aspect: img.width / img.height }, "Щёлкните по странице, куда поставить штамп. Esc — отмена.");
 }
 
 function keysDlg() {
