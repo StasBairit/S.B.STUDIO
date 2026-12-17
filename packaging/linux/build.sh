@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Сборка S.B.STUDIO для Linux x86_64: пакет .deb, пакет .rpm (если есть rpmbuild) и архив .tar.gz.
+# Сборка K STUDIO для Linux x86_64: пакет .deb, пакет .rpm (если есть rpmbuild) и архив .tar.gz.
 #
 # Переносимость: Python — переносимая сборка (python-build-standalone), Qt/PyMuPDF/OpenCV — колёса
 # manylinux; системные библиотеки (glib, X11, nss, шрифты…) в пакет НЕ кладутся, их ставит менеджер
@@ -33,7 +33,7 @@ for n in (16, 24, 32, 48, 64, 128, 256, 512):
 PYEOF
 
 # контакт в «apt show k-studio» / «rpm -qi k-studio»: MAINTAINER="Имя <почта>"
-MAINTAINER="${MAINTAINER:-S.B.STUDIO <support@localhost>}"
+MAINTAINER="${MAINTAINER:-K STUDIO <support@localhost>}"
 
 echo "== Пакет .deb"
 PKG=build/deb/k-studio_${VERSION}_amd64

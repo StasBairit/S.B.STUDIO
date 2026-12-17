@@ -43,8 +43,8 @@ jobs:
           for a in arm64 x86_64; do
             pkgutil --expand-full "stage/KStudio-$VER-$a.pkg" "x-$a"
             mkdir -p "$R/$a"
-            ditto "x-$a/Payload/S.B.STUDIO.app" "$R/$a/S.B.STUDIO.app"
-            file "$R/$a/S.B.STUDIO.app/Contents/MacOS/KStudio"
+            ditto "x-$a/Payload/K STUDIO.app" "$R/$a/K STUDIO.app"
+            file "$R/$a/K STUDIO.app/Contents/MacOS/KStudio"
           done
           pkgbuild --root root --scripts packaging/macos/universal-scripts --install-location / \
             --identifier app.kulpdfstudio.installer --version "$VER" component.pkg
@@ -52,11 +52,11 @@ jobs:
           cat > distribution.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <installer-gui-script minSpecVersion="2">
-            <title>S.B.STUDIO</title>
+            <title>K STUDIO</title>
             <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
             <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
             <choices-outline><line choice="app"/></choices-outline>
-            <choice id="app" visible="false" title="S.B.STUDIO"><pkg-ref id="app.kulpdfstudio.installer"/></choice>
+            <choice id="app" visible="false" title="K STUDIO"><pkg-ref id="app.kulpdfstudio.installer"/></choice>
             <pkg-ref id="app.kulpdfstudio.installer" version="$VER" onConclusion="none">component.pkg</pkg-ref>
           </installer-gui-script>
           XML
@@ -82,11 +82,11 @@ jobs:
       - name: Проверка общего установщика на Apple Silicon
         run: |
           VER="${{ inputs.tag }}"; VER="${VER#v}"
-          sudo rm -rf "/Applications/S.B.STUDIO.app" "/Applications/K STUDIO.app" "/Applications/Kul.PDF.STUDIO.app"
+          sudo rm -rf "/Applications/K STUDIO.app" "/Applications/Kul.PDF.STUDIO.app"
           sudo installer -pkg "KStudio-$VER-macOS.pkg" -target / | grep -v "Registering\|^#"
-          file "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" | tee arch.txt
+          file "/Applications/K STUDIO.app/Contents/MacOS/KStudio" | tee arch.txt
           grep -q "arm64" arch.txt
-          "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" --selftest
+          "/Applications/K STUDIO.app/Contents/MacOS/KStudio" --selftest
       - uses: actions/upload-artifact@v4
         with:
           name: mac-universal-pkg
@@ -106,9 +106,9 @@ jobs:
       - name: Проверка общего установщика на Intel
         run: |
           sudo installer -pkg KStudio-*-macOS.pkg -target / | grep -v "Registering\|^#"
-          file "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" | tee arch.txt
+          file "/Applications/K STUDIO.app/Contents/MacOS/KStudio" | tee arch.txt
           grep -q "x86_64" arch.txt
-          "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" --selftest
+          "/Applications/K STUDIO.app/Contents/MacOS/KStudio" --selftest
 
   publish:
     needs: [dmg, test-intel]
@@ -125,9 +125,9 @@ jobs:
         run: |
           VER="${{ inputs.tag }}"; VER="${VER#v}"
           rm -rf dmg && mkdir dmg
-          cp "KStudio-$VER-macOS.pkg" "dmg/Установить S.B.STUDIO.pkg"
+          cp "KStudio-$VER-macOS.pkg" "dmg/Установить K STUDIO.pkg"
           cp packaging/macos/ПРОЧТИТЕ.txt dmg/
-          hdiutil create -volname "S.B.STUDIO $VER" -srcfolder dmg -fs HFS+ -format UDZO -ov "KStudio-$VER-macOS.dmg"
+          hdiutil create -volname "K STUDIO $VER" -srcfolder dmg -fs HFS+ -format UDZO -ov "KStudio-$VER-macOS.dmg"
           hdiutil verify "KStudio-$VER-macOS.dmg"
           # пользователь сверяет: shasum -a 256 -c SHA256SUMS-macOS.txt
           shasum -a 256 "KStudio-$VER-macOS.dmg" "KStudio-$VER-macOS.pkg" > SHA256SUMS-macOS.txt
@@ -140,7 +140,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Значки (нейтральный логотип S.B)
+      - name: Значки из логотипа (логотип хранится в секрете, не в репозитории)
+        env:
+          LOGO_PNG_B64: ${{ secrets.LOGO_PNG_B64 }}
         run: python3 -m pip install -q --break-system-packages pillow && python3 packaging/make_icons.py
       - run: sudo apt-get update && sudo apt-get install -y xorriso
       - uses: actions/download-artifact@v4

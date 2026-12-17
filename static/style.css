@@ -31,7 +31,6 @@ kbd { font: 11px/1 inherit; color: var(--dim); margin-left: auto; padding-left: 
 .logo { display: flex; align-items: center; gap: 9px; font-size: 22px; font-weight: 700; letter-spacing: .3px; user-select: none; white-space: nowrap; }
 .logo img { width: 30px; height: 30px; display: block; }
 .welcome-logo { width: 96px; height: 96px; display: block; margin: 0 auto 14px; }
-.welcome-text { max-width: 560px; margin: 0 auto 18px; line-height: 1.55; }
 .logo span { color: var(--logo); }
 #docName { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #docName .dirty { color: var(--focus); margin-left: 6px; }
