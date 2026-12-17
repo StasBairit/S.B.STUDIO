@@ -155,8 +155,9 @@ def _chain(runs, ytol=2, xgap=6):
     return [(sum(L["ys"]) / len(L["ys"]), L["x0"], L["x1"]) for L in lines]
 
 
-def _rulings(view, lines):
-    """Горизонтальные и вертикальные линии страницы (pt)."""
+def _rulings(view, lines, pictures=()):
+    """Горизонтальные и вертикальные линии страницы (pt). pictures — области вставленных картинок:
+    контуры внутри картинки — не таблица."""
     g = np.asarray(view.image(RULE_DPI, annots=False).convert("L")).astype(np.int16)
     k = RULE_DPI / 72
     # тонкая линия скана часто «размазана» на два ряда пикселей — учитываем пару соседних рядов/столбцов
@@ -169,6 +170,10 @@ def _rulings(view, lines):
     for ln in lines:  # буквы не должны давать «вертикальных линий»
         x0, y0, x1, y1 = ln["bbox"]
         sl = (slice(max(0, int(y0 * k) + 1), max(0, int(y1 * k) - 1)), slice(max(0, int(x0 * k) + 1), max(0, int(x1 * k) - 1)))
+        dh[sl] = False
+        dv[sl] = False
+    for x0, y0, x1, y1 in pictures:
+        sl = (slice(max(0, int(y0 * k) - 1), max(0, int(y1 * k) + 2)), slice(max(0, int(x0 * k) - 1), max(0, int(x1 * k) + 2)))
         dh[sl] = False
         dv[sl] = False
     # закрыть разрывы в 1-2 пикселя
@@ -269,7 +274,7 @@ def _tables(H, V, page_w, page_h):
 
 # ---------------------------------------------------------------- картинки
 
-def _image_regions(view, lines, tables, ruling_h, ruling_v):
+def _image_regions(view, lines, tables, ruling_h, ruling_v, pictures=()):
     rgb = np.asarray(view.image(INK_DPI * 2).convert("RGB")).astype(np.int16)
     k = INK_DPI * 2 / 72
     gray = rgb.mean(axis=2)
@@ -285,10 +290,10 @@ def _image_regions(view, lines, tables, ruling_h, ruling_v):
         clear(*ln["bbox"], pad=1.5)
     for t in tables:
         clear(*t["bbox"], pad=2)
-    for y, x0, x1 in ruling_h:
-        clear(x0, y, x1, y, pad=2)
-    for x, y0, y1 in ruling_v:
-        clear(x, y0, x, y1, pad=2)
+    # линии вне таблиц не стираем: тонкая линия сама по себе отсеется по размеру,
+    # а залитая плашка (например, «Скрыть») должна попасть в документ рисунком
+    for b in pictures:  # вставленная картинка — отдельный рисунок, не сливаем её с соседними пятнами
+        clear(*b, pad=1)
     # сетка 2×2 пикселя = 1 клетка ~ 2.9 pt; связность с допуском в 2 клетки
     cs = 2
     gh, gw = (H + cs - 1) // cs, (W + cs - 1) // cs
@@ -321,6 +326,7 @@ def _image_regions(view, lines, tables, ruling_h, ruling_v):
         r = [x0 * s, y0 * s, (x1 + 1) * s, (y1 + 1) * s]
         if r[2] - r[0] >= 20 and r[3] - r[1] >= 14 and n >= 12:
             regs.append(r)
+    regs = [list(b) for b in pictures] + regs
     out = []
     for r in regs:
         r = [max(0, r[0] - 2), max(0, r[1] - 2), min(view.w, r[2] + 2), min(view.h, r[3] + 2)]
@@ -333,6 +339,11 @@ def _image_regions(view, lines, tables, ruling_h, ruling_v):
             if b[2] > r[0] and b[0] < r[2] and b[3] > r[1] and b[1] < r[3]:
                 dr.rectangle([(b[0] - r[0] - 1) * kk, (b[1] - r[1] - 1) * kk, (b[2] - r[0] + 1) * kk, (b[3] - r[1] + 1) * kk],
                              fill=(255, 255, 255))
+        # белый фон прозрачный: рисунок не закрывает текст, который лежит под ним или рядом
+        a = np.asarray(im).astype(np.int16)
+        alpha = np.where(a.min(axis=2) >= 248, 0, 255).astype(np.uint8)
+        im = im.convert("RGBA")
+        im.putalpha(Image.fromarray(alpha))
         buf = io.BytesIO()
         im.save(buf, "PNG", optimize=True)
         out.append(dict(bbox=r, png=buf.getvalue()))
@@ -384,6 +395,9 @@ def _block_align(b):
     return None
 
 
+LIST_RE = re.compile(r"^\s*(\d{1,3}[.)]|[a-zа-я][.)]|[-–—•●▪]\s)\s*\S", re.I)
+
+
 def _paragraphs(lines, left, right, forced=None):
     """Строки одного блока — в абзацы с выравниванием."""
     out = []
@@ -398,7 +412,8 @@ def _paragraphs(lines, left, right, forced=None):
             full = last["bbox"][2] > left + 0.8 * width
             aligned = abs(ln["bbox"][0] - p["lines"][0]["bbox"][0]) < 2.5 * sz or \
                 (len(p["lines"]) > 1 and abs(ln["bbox"][0] - p["lines"][1]["bbox"][0]) < 2)
-            if same_font and full and aligned and -0.3 * sz < gap < 0.8 * sz and forced is None:
+            item = LIST_RE.match(_line_text(ln)) is not None  # «2. …», «— …»: новый пункт списка
+            if same_font and full and aligned and not item and -0.3 * sz < gap < 0.8 * sz and forced is None:
                 p["lines"].append(ln)
                 p["bbox"] = [min(p["bbox"][0], ln["bbox"][0]), p["bbox"][1], max(p["bbox"][2], ln["bbox"][2]), ln["bbox"][3]]
                 continue
@@ -482,7 +497,15 @@ def page_layout(page, ocr_items=None, ocr_cell=None):
                 lines, unrot = alt, True
     view = _View(page, unrot)
     W, H = view.w, view.h
-    hr, vr, _ = _rulings(view, lines)
+    import pdfcore
+    pictures = []
+    if ocr_items is None and not unrot:  # у скана вся страница — картинка, там таблицы как раз ищем
+        area = abs(page.rect)
+        for im in page.get_image_info():
+            r = pdfcore.Rect(im["bbox"]) & page.rect
+            if not r.is_empty and abs(r) < 0.6 * area:
+                pictures.append(tuple(r))
+    hr, vr, _ = _rulings(view, lines, pictures)
     tables = _tables(hr, vr, W, H)
     free = []
     for ln in lines:
@@ -533,7 +556,7 @@ def page_layout(page, ocr_items=None, ocr_cell=None):
     for t in tables:
         for c in t["cells"]:
             c["lines"].sort(key=lambda l: (round(l["bbox"][1]), l["bbox"][0]))
-    images = _image_regions(view, lines, tables, hr, vr)
+    images = _image_regions(view, lines, tables, hr, vr, pictures)
     xs = [l["bbox"][0] for l in lines] + [t["bbox"][0] for t in tables]
     xe = [l["bbox"][2] for l in lines] + [t["bbox"][2] for t in tables]
     left = min(xs) if xs else 72
@@ -630,6 +653,18 @@ def to_docx(layouts) -> bytes:
         pf.line_spacing = Pt(max(pitch, _size(lines[0]) * 1.15))
         runs(par, line_spans(lines))
         return par
+
+    def tab_par(par, e, left):
+        from docx.enum.text import WD_TAB_ALIGNMENT
+        pf = par.paragraph_format
+        if e["align"] == "right":
+            pos, kind = e["bbox"][2] - left, WD_TAB_ALIGNMENT.RIGHT
+        else:
+            pos, kind = e["bbox"][0] - left, WD_TAB_ALIGNMENT.LEFT
+        pf.alignment = AL["left"]
+        pf.tab_stops.add_tab_stop(Pt(max(0.0, pos)), kind)
+        par.add_run("\t")
+        runs(par, line_spans(e["lines"]))
 
     def table_props(tb, indent, width):
         tblPr = tb._tbl.tblPr
@@ -738,10 +773,20 @@ def to_docx(layouts) -> bytes:
         colw = L["w"] - lm - rm
         cursor = tm
         page_first_par = None
+        prev = None
         for e in L["elems"]:
             gap = max(0.0, e["bbox"][1] - cursor)
+            if e["kind"] == "para" and prev is not None and prev["kind"] == "para" and len(prev["lines"]) == 1 \
+                    and len(e["lines"]) == 1 and _y_overlap(prev["bbox"], e["bbox"]) > 0.5 * (e["bbox"][3] - e["bbox"][1]) \
+                    and e["bbox"][0] > prev["bbox"][2]:
+                # «г. Бишкек ……… «16» декабря»: одна строка, вторая часть — по табуляции
+                tab_par(prev_par, e, lm)
+                cursor = max(cursor, e["bbox"][3])
+                continue
+            prev = e
             if e["kind"] == "para":
                 par = add_para(doc, e, lm, gap)
+                prev_par = par
                 page_first_par = page_first_par or par
             elif e["kind"] == "cols":
                 if gap > 1:
@@ -1049,10 +1094,33 @@ def to_pptx(layouts) -> bytes:
     return buf.getvalue()
 
 
+def _fix_spans(t):
+    """Объединённые ячейки не должны пересекаться: Word и PowerPoint такую таблицу не построят.
+    Ячейка, налезающая на уже занятые, сжимается до своей левой верхней клетки,
+    а если и та занята — её текст дописывается в ячейку, которая её накрыла."""
+    occ, keep = {}, []
+    for c in sorted(t["cells"], key=lambda c: (c["r0"], c["c0"])):
+        span = [(r, k) for r in range(c["r0"], c["r1"] + 1) for k in range(c["c0"], c["c1"] + 1)]
+        if any(x in occ for x in span):
+            if (c["r0"], c["c0"]) in occ:
+                occ[(c["r0"], c["c0"])]["lines"].extend(c["lines"])
+                continue
+            c = dict(c, r1=c["r0"], c1=c["c0"])
+            span = [(c["r0"], c["c0"])]
+        for x in span:
+            occ[x] = c
+        keep.append(c)
+    t["cells"] = keep
+
+
 def build(doc, fmt, ocr=None, ocr_cell=None):
     """doc — документ pdfcore; ocr — {номер страницы: распознанный текст} для сканов."""
     ocr = ocr or {}
     layouts = [page_layout(p, ocr.get(i), ocr_cell) for i, p in enumerate(doc)]
+    for L in layouts:
+        for e in L["elems"]:
+            if "table" in e:
+                _fix_spans(e["table"])
     if not layouts:
         raise ValueError("В документе нет страниц")
     return {"docx": to_docx, "xlsx": to_xlsx, "pptx": to_pptx}[fmt](layouts)

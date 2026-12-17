@@ -1345,9 +1345,22 @@ class Page:
                         fl |= 2
                     if f0["weight"] >= 600 or f0["flags"] & 262144 or "bold" in f0["font"].lower():
                         fl |= 16
+                    # слова фрагмента по его собственным буквам (слово на границе жирного и обычного
+                    # текста делится между фрагментами — «Трейд»,»)
+                    words, cur = [], []
+                    for c in sp["seq"] + [None]:
+                        if c is None or c["gen"] or c["c"].isspace():
+                            if cur:
+                                wb = Rect(cur[0]["box"])
+                                for x in cur[1:]:
+                                    wb = wb | x["box"]
+                                words.append((wb.x0, wb.y0, wb.x1, wb.y1, "".join(x["c"] for x in cur)))
+                            cur = []
+                        else:
+                            cur.append(c)
                     spans.append({"bbox": tuple(bb), "text": sp["text"].rstrip(" ") if sp is ln[-1] else sp["text"],
                                   "size": f0["size"], "flags": fl, "font": f0["font"], "color": f0["color"],
-                                  "origin": (f0["o"].x, f0["o"].y)})
+                                  "origin": (f0["o"].x, f0["o"].y), "words": words})
                 lb = Rect(spans[0]["bbox"])
                 for s in spans[1:]:
                     lb = lb | s["bbox"]
