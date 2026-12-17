@@ -155,8 +155,9 @@ class Api:
         threading.Thread(target=_close_now, daemon=True).start()
 
     def open_dialog(self):
-        r = window.create_file_dialog(webview.FileDialog.OPEN, file_types=("PDF (*.pdf)", "Все файлы (*.*)"))
-        return r[0] if r else None
+        r = window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True,
+                                      file_types=("PDF (*.pdf)", "Все файлы (*.*)"))
+        return list(r) if r else None  # несколько файлов — каждый в своей вкладке
 
     def save_dialog(self, name, file_type):
         r = window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name,
