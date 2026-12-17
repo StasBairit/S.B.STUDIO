@@ -762,6 +762,15 @@ def ocr_cancel(st):
         ocr_drop(job)
 
 
+def _ocr_cancel_all():
+    for st in list(DOCS.values()):
+        ocr_cancel(st)
+
+
+import atexit  # noqa: E402
+atexit.register(_ocr_cancel_all)  # не оставлять временные картинки фонового распознавания
+
+
 def ocr_many(st, pnos):
     """Распознать несколько сканов сразу: по 4 страницы параллельно."""
     for p in pnos:
