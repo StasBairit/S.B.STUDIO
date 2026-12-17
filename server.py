@@ -732,6 +732,7 @@ def ocr_prefetch(st):
             continue
         try:
             jobs[pno] = ocr_start(page, threads=1)
+            scan_skew(st, pno)  # пока Tesseract работает — наклон скана, он нужен при первой правке
         except Exception as e:  # распознаем позже, по запросу
             logging.warning("фоновое распознавание: %s", e)
             break

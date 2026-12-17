@@ -2189,6 +2189,13 @@ async function undoRedo(kind) {
   try { apply(await api(`/api/${state.doc.id}/${kind}`, { method: "POST" })); } catch (e) { toast(e.message, true); }
 }
 
+// после выбора шрифта/размера/цвета фокус возвращаем документу — иначе клавиши уходят в поле
+$("#ctxbar").addEventListener("change", (e) => { if (e.target.matches("select, input[type=checkbox], input[type=color]")) e.target.blur(); });
+if (/Mac/.test(navigator.platform)) {
+  $$('#ctxbar [data-act="undo"]').forEach((b) => (b.title = "Отменить (⌘Z или Ctrl+Z)"));
+  $$('#ctxbar [data-act="redo"]').forEach((b) => (b.title = "Повторить (⇧⌘Z, ⌘Y или Ctrl+Y)"));
+}
+
 // ---------- меню, кнопки, клавиши ----------
 const ACTS = {
   open: openDialog, save, saveAs: () => saveAs(), print: printDoc, close: closeDoc,
@@ -2254,7 +2261,8 @@ $("#fImg").addEventListener("change", (e) => { imageFile(e.target.files[0]); e.t
 document.addEventListener("keydown", (e) => {
   if ($("#dlg").open) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
-  const inField = e.target.matches?.("input, textarea, select");
+  // поля оформления сверху (шрифт, размер, «Ж», цвет) не должны «съедать» Ctrl+Z / Ctrl+Y и другие клавиши
+  const inField = e.target.matches?.("input, textarea, select") && !e.target.closest?.("#ctxbar");
   if (mod && (k === "o" || k === "щ")) { e.preventDefault(); return openDialog(); }
   if (mod && (k === "s" || k === "ы")) { e.preventDefault(); return e.shiftKey ? saveAs() : save(); }
   if (!state.doc) return;
