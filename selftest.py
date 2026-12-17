@@ -43,7 +43,16 @@ def make_files(tmp):
     t = pymupdf.open()
     tp = t.new_page()
     tp.insert_font(fontname="F", fontfile=font)
-    tp.insert_text((72, 120), "Договор поставки 360 SFF", fontsize=20, fontname="F")
+    tp.insert_font(fontname="B", fontfile=str(server.BASE / "fonts" / "LiberationSerif-Bold.ttf"))
+    # шапка как в настоящем КП: мелкие реквизиты по краям, крупное жирное название по центру
+    for x, cap in ((70, "Наименование организации:"), (450, "Мекемени аталышы:")):
+        tp.insert_text((x, 70), cap, fontsize=10, fontname="F")
+        tp.insert_text((x + 16, 85), "ОсОО", fontsize=10, fontname="F")
+        tp.insert_text((x + 43, 85), "«Компсервис»", fontsize=10, fontname="B")
+    tp.insert_text((268, 72), "ОсОО", fontsize=21, fontname="B")
+    tp.insert_text((244, 98), "«Компсервис»", fontsize=21, fontname="B")
+    tp.draw_rect(pymupdf.Rect(90, 111, 530, 113), color=(0, 0, 0), fill=(0, 0, 0))
+    tp.insert_text((72, 160), "Договор поставки 360 SFF", fontsize=20, fontname="F")
     s = pymupdf.open()
     sp = s.new_page()
     sp.insert_image(sp.rect, stream=tp.get_pixmap(dpi=200).tobytes("png"))
@@ -83,7 +92,8 @@ def run(window, tmp, src, scan):
            "getLines(0).then(r => { window.__lines = r.items.map(i => i.text); })")
         lines = wait_for("window.__lines", timeout) or []
         t_lines = time.time() - t0
-        k = next((n for n, t in enumerate(lines) if find in t), None)
+        exact = find.startswith("=")
+        k = next((n for n, t in enumerate(lines) if (t.strip() == find[1:] if exact else find in t)), None)
         if k is None:
             return False, "строка не найдена: " + " | ".join(lines)[:120]
         sel = f'.page-wrap[data-page="0"] .span[data-k="{k}"]'
@@ -206,6 +216,9 @@ def run(window, tmp, src, scan):
             check("распознан текст скана", ok, text[:80] or (str(w)[:200] + " " + diag))
             ok, info = edit_text("Договор", "Договор поставки 999 ПРАВКА")
             check("правка текста на скане", ok, info)
+            # крупное название по центру шапки, между двумя мелкими строками на той же высоте
+            ok, info = edit_text("=«Компсервис»", "«Компсервис ПРАВКА»")
+            check("правка крупного текста по центру шапки скана", ok, info)
 
         # восстановление после сбоя: подкладываем черновик «упавшего» запуска
         fake = tmp / "crash"
