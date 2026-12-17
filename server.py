@@ -591,6 +591,31 @@ def ocr_start(page, threads=None):
     return pix, procs
 
 
+def _join_spaced(ws):
+    """Крупный жирный заголовок Tesseract иногда режет на отдельные буквы: «О С О О».
+    Три и больше одиночных заглавных букв подряд с небольшими промежутками — одно слово."""
+    out, run = [], []
+
+    def flush():
+        if len(run) >= 3:
+            out.append((run[0][0], min(w[1] for w in run), run[-1][2], max(w[3] for w in run), "".join(w[4] for w in run)))
+        else:
+            out.extend(run)
+        run.clear()
+
+    for w in ws:
+        single = len(w[4]) == 1 and w[4].isalpha() and w[4].isupper()
+        if single and run and w[0] - run[-1][2] > (w[3] - w[1]) * 0.8:
+            flush()
+        if single:
+            run.append(w)
+        else:
+            flush()
+            out.append(w)
+    flush()
+    return out
+
+
 def ocr_finish(pix, procs):
     try:
         outs = [p.communicate(timeout=180) for p in procs]
@@ -633,7 +658,7 @@ def ocr_finish(pix, procs):
         lines.setdefault(w["key"], []).append((x, y, x + ww, y + hh, txt))
     items = []
     for ws in lines.values():
-        ws = _label_fix(_cyr_fix(sorted(ws)), cyr_page)
+        ws = _join_spaced(_label_fix(_cyr_fix(sorted(ws)), cyr_page))
         hmed = statistics.median(w[3] - w[1] for w in ws)
         segs, cur = [], [ws[0]]
         for w in ws[1:]:
@@ -1510,6 +1535,97 @@ def native_minimal_edit(st, doc_id, pno, j, text, size, kind, color, vrect):
         write_text(page, pymupdf.Point(o["origin"][0] + shift, o["origin"][1]), o["text"].strip(), o["size"],
                    o.get("color") or "#000000", o["kind"])
     return jsonify(info(doc_id))
+
+
+def ocr_at(page, x, y, others=()):
+    """Строка скана под точкой (x, y), которую распознавание страницы пропустило:
+    находим полосу чернил вокруг точки и распознаём только её. None — там нет текста."""
+    import numpy as np
+    k = 72 / OCR_DPI
+    pix = page.get_pixmap(dpi=OCR_DPI, alpha=False, ocr=True)
+    dark = dark_mask(pix.img)
+    H, W = dark.shape
+    px, py = int(x / k), int(y / k)
+    if not (0 <= px < W and 0 <= py < H):
+        return None
+    win = dark[:, max(0, px - 200):min(W, px + 200)]
+    rows = win.sum(axis=1) > 0
+    near = [r for r in range(max(0, py - 12), min(H, py + 13)) if rows[r]]
+    if not near:
+        return None
+    r0 = r1 = min(near, key=lambda r: abs(r - py))
+    gap = 0
+    while r0 > 0 and gap < 3:
+        r0 -= 1; gap = 0 if rows[r0] else gap + 1
+    r0 += gap
+    gap = 0
+    while r1 < H - 1 and gap < 3:
+        r1 += 1; gap = 0 if rows[r1] else gap + 1
+    r1 -= gap
+    bh = r1 - r0 + 1
+    if bh < 5 or bh > 220:
+        return None
+    cols = dark[r0:r1 + 1].sum(axis=0) > 0
+    c0 = c1 = px
+    lim = max(bh * 1.5, 25)
+    gap = 0
+    while c0 > 0 and gap < lim:
+        c0 -= 1; gap = 0 if cols[c0] else gap + 1
+    c0 += int(gap)
+    gap = 0
+    while c1 < W - 1 and gap < lim:
+        c1 += 1; gap = 0 if cols[c1] else gap + 1
+    c1 -= int(gap)
+    if c1 - c0 < 4:
+        return None
+    pad = 3
+    r = ocr_cell(page, [(c0 - pad) * k, (r0 - pad) * k, (c1 + pad) * k, (r1 + pad) * k])
+    if not r:
+        return None
+    x0, y0, x1, y1 = r["bbox"]
+    letters = [ch for it in others for ch in it.get("text", "") if ch.isalpha()]
+    cyr_page = not letters or sum(ch in CYR for ch in letters) > len(letters) * 0.5
+    ws = _join_spaced([(0, 0, 1, 1, w) for w in r["text"].split()])
+    if cyr_page:  # на русской странице слово из «похожих» латинских букв — русское (OcOO -> ОсОО)
+        ws = [w[:4] + ((w[4].translate(LOOKALIKE),) if all(ch in "ABCEHKMOPTXaceopxy" for ch in w[4] if ch.isalpha())
+                         and any(ch.isalpha() for ch in w[4]) else (w[4],)) for w in ws]
+    t = " ".join(w[4] for w in _label_fix(_cyr_fix(ws), cyr_page))
+    size, desc = ocr_size(t, y1 - y0)
+    base = y1 - desc
+    bl = ink_baseline(dark, x0 / k, y0 / k, x1 / k, y1 / k)
+    if bl is not None and y0 + (y1 - y0) * 0.45 <= bl * k < base - 0.3:
+        base = bl * k
+    if len(t) >= 4:
+        tl = font_obj("serif").text_length(t, fontsize=1)
+        if tl > 0:
+            size = min(size, (x1 - x0) / tl)
+    # жирность — как при распознавании страницы: штрихи толще, чем у обычного текста этой страницы
+    ref = [(w, it["size"]) for it in others for w in it.get("words", []) if len(w[4]) >= 3][:80]
+    boxes = [(x0 / k, y0 / k, x1 / k, y1 / k)] + [(w[0] / k, w[1] / k, w[2] / k, w[3] / k) for w, _ in ref]
+    inks = word_inks(pix.img, boxes, dark)
+    norm = [v / max(sz, 1) for v, sz in zip(inks, [size] + [sz for _, sz in ref])]
+    base_n = [v for v in norm[1:] if v > 0]
+    bold = bool(base_n) and norm[0] > statistics.median(base_n) * 1.38
+    return {"bbox": [x0, y0, x1, y1], "text": t, "size": round(size, 1), "color": None, "font": "ocr", "bold": bold,
+            "origin": [x0, base], "kind": "serif-bold" if bold else "serif", "view": True,
+            "words": [[round(x0, 2), round(y0, 2), round(x1, 2), round(y1, 2), t]]}
+
+
+@app.post("/api/<doc_id>/ocr-at")
+def api_ocr_at(doc_id):
+    """Двойной щелчок по строке скана, которую распознавание не нашло: распознать её отдельно."""
+    st = get(doc_id)
+    j = request.get_json()
+    pno = int(j["page"])
+    page = st["doc"][pno]
+    if not is_scan(page) or not tesseract_ok():
+        return jsonify({"item": None})
+    it = ocr_at(page, float(j["x"]), float(j["y"]), st["ocr"].get(pno) or [])
+    if it:
+        items = st["ocr"].setdefault(pno, [])
+        items[:] = [o for o in items if not pymupdf.Rect(o["bbox"]).intersects(pymupdf.Rect(it["bbox"]))] + [it]
+        items.sort(key=lambda o: (round(o["bbox"][1]), o["bbox"][0]))
+    return jsonify({"item": it})
 
 
 @app.post("/api/<doc_id>/edit")
