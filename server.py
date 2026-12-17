@@ -998,7 +998,7 @@ def _desktop_only():
 
 @app.get("/api/env")
 def api_env():
-    return jsonify({"desktop": bool(TOKEN), "office": find_soffice() is not None, "ocr": tesseract_ok(),
+    return jsonify({"desktop": bool(TOKEN), "office": True, "officeVia": __import__("office2pdf").available(find_soffice()), "ocr": tesseract_ok(),
                     "ocrLang": OCR_LANG, "platform": "win" if IS_WIN else "mac" if IS_MAC else "linux",
                     "version": VERSION,
                     "recovery": [{"key": r["key"], "name": r["name"], "time": r["time"]} for r in RECOVERED]})
@@ -2368,31 +2368,22 @@ OFFICE_EXT = {".doc", ".docx", ".odt", ".rtf", ".txt", ".xls", ".xlsx", ".ods", 
 
 @app.post("/api/office")
 def api_office():
-    """Office / LibreOffice -> PDF через LibreOffice без окна."""
+    """Office -> PDF: Microsoft Office (Windows), LibreOffice или встроенный конвертер (.docx/.xlsx/.pptx/.txt/.csv)."""
+    import office2pdf
     f = request.files.get("file")
     if not f:
         abort(400, "Нет файла")
     ext = Path(f.filename or "").suffix.lower()
     if ext not in OFFICE_EXT:
         abort(400, "Поддерживаются: " + ", ".join(sorted(OFFICE_EXT)))
-    soffice = find_soffice()
-    if not soffice:
-        abort(400, "Для Office → PDF нужен LibreOffice (бесплатно: libreoffice.org). Установите его и повторите.")
-    with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / ("input" + ext)
-        f.save(src)
-        # отдельный профиль, чтобы не мешал уже открытый LibreOffice
-        prof = Path(tmp) / "profile"
-        r = subprocess.run([soffice, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--convert-to", "pdf",
-                            "--outdir", tmp, str(src)], capture_output=True, timeout=180, **NO_WINDOW)
-        out = Path(tmp) / "input.pdf"
-        if not out.exists():
-            abort(400, "LibreOffice не смог сконвертировать: " + r.stderr.decode(errors="ignore")[:300])
-        data = out.read_bytes()
+    try:
+        data, via = office2pdf.convert(f.read(), ext, find_soffice(), find_font)
+    except office2pdf.OfficeError as e:
+        abort(400, str(e))
     doc = pymupdf.open(stream=data, filetype="pdf")
     doc_id = uuid.uuid4().hex[:12]
     DOCS[doc_id] = {"doc": doc, "name": Path(f.filename).stem + ".pdf", "undo": [], "redo": [], "ocr": {}}
-    return jsonify(info(doc_id))
+    return jsonify({**info(doc_id), "via": via})
 
 
 def text_words(st, pno):
