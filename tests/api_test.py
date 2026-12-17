@@ -208,8 +208,38 @@ def main():
 
         def old_doc():
             r = c.post("/api/office", data={"file": (io.BytesIO(b"x"), "a.doc")}, content_type="multipart/form-data")
-            assert r.status_code == 400 and ".docx" in r.get_json()["error"], r.get_data()[:200]
-        check(".doc без Office — понятное сообщение", old_doc)
+            assert r.status_code == 400 and "Не удалось прочитать" in r.get_json()["error"], r.get_data()[:200]
+        check("испорченный .doc — понятное сообщение, без падения", old_doc)
+
+        def via_open(name, data, expect):
+            r = c.post("/api/open", data={"file": (io.BytesIO(data), name)}, content_type="multipart/form-data")
+            j = ok(r).get_json()
+            assert j.get("converted"), j
+            text = " ".join(server.DOCS[j["id"]]["doc"][0].get_text().split())
+            assert expect in text, text[:200]
+        rtf = (r"{\rtf1\ansi\ansicpg1251{\fonttbl{\f0 Times New Roman;}}\f0 "
+               r"\'cf\'f0\'e8\'e2\'e5\'f2 RTF\par \u1052?\u1080?\u1088? \par}").encode("latin-1")
+        check("RTF через «Открыть»", lambda: via_open("a.rtf", rtf, "Привет RTF Мир"))
+        odt_xml = ('<?xml version="1.0" encoding="UTF-8"?><office:document-content '
+                   'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+                   'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+                   'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0">'
+                   '<office:body><office:text><text:h>Заголовок ODT</text:h><text:p>Текст ODT</text:p>'
+                   '</office:text></office:body></office:document-content>')
+        ob = io.BytesIO()
+        with zipfile.ZipFile(ob, "w") as z:
+            z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+            z.writestr("content.xml", odt_xml)
+        check("ODT через «Открыть»", lambda: via_open("a.odt", ob.getvalue(), "Заголовок ODT Текст ODT"))
+        src = office_file("docx").getvalue()
+        mb = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(src)) as zi, zipfile.ZipFile(mb, "w") as zo:
+            for it in zi.infolist():
+                b = zi.read(it)
+                if it.filename == "[Content_Types].xml":
+                    b = b.replace(b"wordprocessingml.document.main+xml", b"ms-word.document.macroEnabled.main+xml")
+                zo.writestr(it, b)
+        check("Word с макросами (.docm) через «Открыть»", lambda: via_open("a.docm", mb.getvalue(), "Привет из Word"))
     finally:
         server.find_soffice = real
     if server.find_soffice():

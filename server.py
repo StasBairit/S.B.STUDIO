@@ -911,6 +911,8 @@ def api_open():
     f = request.files.get("file")
     if not f:
         abort(400, "Нет файла")
+    if Path(f.filename or "").suffix.lower() in OFFICE_EXT:
+        return open_office(f.read(), f.filename)
     return open_bytes(f.read(), f.filename or "document.pdf", request.form.get("password"))
 
 
@@ -1009,6 +1011,8 @@ def api_open_path():
     _desktop_only()
     j = request.get_json()
     p = Path(j["path"])
+    if p.suffix.lower() in OFFICE_EXT and p.is_file():
+        return open_office(p.read_bytes(), p.name)
     if p.suffix.lower() != ".pdf" or not p.is_file():
         abort(400, "Это не PDF-файл")
     return open_bytes(p.read_bytes(), p.name, j.get("password"), str(p))
@@ -2363,7 +2367,7 @@ def api_png_zip(doc_id):
     return send_file(buf, mimetype="application/zip", as_attachment=True, download_name=stem + "-png.zip")
 
 
-OFFICE_EXT = {".doc", ".docx", ".odt", ".rtf", ".txt", ".xls", ".xlsx", ".ods", ".csv", ".ppt", ".pptx", ".odp"}
+OFFICE_EXT = __import__("office2pdf").EXTS
 
 
 @app.post("/api/office")
@@ -2376,14 +2380,20 @@ def api_office():
     ext = Path(f.filename or "").suffix.lower()
     if ext not in OFFICE_EXT:
         abort(400, "Поддерживаются: " + ", ".join(sorted(OFFICE_EXT)))
+    return open_office(f.read(), f.filename)
+
+
+def open_office(data, filename):
+    """Файл Word / Excel / PowerPoint → PDF во вкладке (сохраняется уже как новый PDF)."""
+    import office2pdf
     try:
-        data, via = office2pdf.convert(f.read(), ext, find_soffice(), find_font)
+        pdf, via = office2pdf.convert(data, Path(filename).suffix.lower(), find_soffice(), find_font)
     except office2pdf.OfficeError as e:
         abort(400, str(e))
-    doc = pymupdf.open(stream=data, filetype="pdf")
+    doc = pymupdf.open(stream=pdf, filetype="pdf")
     doc_id = uuid.uuid4().hex[:12]
-    DOCS[doc_id] = {"doc": doc, "name": Path(f.filename).stem + ".pdf", "undo": [], "redo": [], "ocr": {}}
-    return jsonify({**info(doc_id), "via": via})
+    DOCS[doc_id] = {"doc": doc, "name": Path(filename).stem + ".pdf", "undo": [], "redo": [], "ocr": {}, "converted": True}
+    return jsonify({**info(doc_id), "via": via, "converted": True})
 
 
 def text_words(st, pno):
