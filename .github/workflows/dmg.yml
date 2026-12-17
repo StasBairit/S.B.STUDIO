@@ -6,6 +6,9 @@ on:
       tag:
         description: "Выпуск (тег)"
         default: "v1.0.0"
+      version:
+        description: "Версия программы, если тег — не номер версии (например, k-studio-v1.0.0 → 1.0.0)"
+        default: ""
       build_run:
         description: "Номер запуска сборки Build, из которого брать установщики для Mac"
         required: true
@@ -31,14 +34,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p stage
-          VER="${{ inputs.tag }}"; VER="${VER#v}"
+          VER="${{ inputs.version || inputs.tag }}"; VER="${VER#v}"
           gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n k-studio-macos-15 -D dl-arm
           gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n k-studio-macos-15-intel -D dl-intel
           cp dl-arm/*-arm64.pkg dl-intel/*-x86_64.pkg stage/
           ls -la stage
       - name: Общий установщик для любых Mac (сам выбирает Intel или Apple Silicon)
         run: |
-          VER="${{ inputs.tag }}"; VER="${VER#v}"
+          VER="${{ inputs.version || inputs.tag }}"; VER="${VER#v}"
           R="root/Library/Application Support/KStudio/.install"
           for a in arm64 x86_64; do
             pkgutil --expand-full "stage/KStudio-$VER-$a.pkg" "x-$a"
@@ -67,7 +70,7 @@ jobs:
         env:
           PKG_SIGN_ID: ${{ secrets.MAC_PKG_SIGN_ID }}
         run: |
-          VER="${{ inputs.tag }}"; VER="${VER#v}"; P="KStudio-$VER-macOS.pkg"
+          VER="${{ inputs.version || inputs.tag }}"; VER="${VER#v}"; P="KStudio-$VER-macOS.pkg"
           if [ -z "$PKG_SIGN_ID" ]; then echo "Подпись выключена: нет MAC_PKG_SIGN_ID"; exit 0; fi
           productsign --sign "$PKG_SIGN_ID" --timestamp "$P" signed.pkg && mv signed.pkg "$P"
           pkgutil --check-signature "$P"
@@ -81,7 +84,7 @@ jobs:
           fi
       - name: Проверка общего установщика на Apple Silicon
         run: |
-          VER="${{ inputs.tag }}"; VER="${VER#v}"
+          VER="${{ inputs.version || inputs.tag }}"; VER="${VER#v}"
           sudo rm -rf "/Applications/K STUDIO.app" "/Applications/Kul.PDF.STUDIO.app"
           sudo installer -pkg "KStudio-$VER-macOS.pkg" -target / | grep -v "Registering\|^#"
           file "/Applications/K STUDIO.app/Contents/MacOS/KStudio" | tee arch.txt
@@ -123,7 +126,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VER="${{ inputs.tag }}"; VER="${VER#v}"
+          VER="${{ inputs.version || inputs.tag }}"; VER="${VER#v}"
           rm -rf dmg && mkdir dmg
           cp "KStudio-$VER-macOS.pkg" "dmg/Установить K STUDIO.pkg"
           cp packaging/macos/ПРОЧТИТЕ.txt dmg/
@@ -159,7 +162,7 @@ jobs:
           ls -la release
       - name: ISO (Linux, Windows и общий установщик Mac)
         run: |
-          python3 packaging/set_version.py "${{ inputs.tag }}"
+          python3 packaging/set_version.py "${{ inputs.version || inputs.tag }}"
           sh packaging/iso/make-iso.sh
           cd build/iso && sha256sum -c --quiet SHA256SUMS && ls macos windows linux
       - name: Добавить в выпуск
