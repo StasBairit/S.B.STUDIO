@@ -127,7 +127,36 @@ def run(window, tmp, src, scan):
         js("fetch('/api/env').then(r=>r.json()).then(v=>window.__env=v)")
         env = wait_for("window.__env") or {}
         check("распознавание текста (Tesseract)", env.get("ocr"), env.get("ocrLang"))
-        check("Office → PDF (LibreOffice, необязательно)", True, "есть" if env.get("office") else "не установлен")
+        check("Word, Excel, PowerPoint → PDF", env.get("office"), env.get("officeVia"))
+        try:  # сам конвертер на этой системе: Word-файл с русским текстом и таблицей
+            import io as _io
+            import office2pdf
+            from docx import Document
+            dd = Document()
+            dd.add_paragraph("Коммерческое предложение")
+            dd.add_table(rows=1, cols=2).cell(0, 1).text = "9400"
+            bb = _io.BytesIO()
+            dd.save(bb)
+            t0 = time.time()
+            pdf, via = office2pdf.convert(bb.getvalue(), ".docx", server.find_soffice(), server.find_font)
+            txt = " ".join(pymupdf.open(stream=pdf, filetype="pdf")[0].get_text().split())
+            check("Word → PDF конвертируется", "Коммерческое предложение" in txt and "9400" in txt,
+                  f"{via}, {time.time() - t0:.1f} с")
+        except Exception as e:
+            check("Word → PDF конвертируется", False, repr(e)[:200])
+        if sys.platform.startswith("win"):  # скрипт для Microsoft Office: PowerShell его разбирает без ошибок
+            try:
+                import subprocess as sp
+                ps = tmp / "conv.ps1"
+                ps.write_text(office2pdf.PS, encoding="utf-8-sig")
+                r = sp.run(["powershell", "-NoProfile", "-Command",
+                            f"$e=$null; [System.Management.Automation.Language.Parser]::ParseFile('{ps}',[ref]$null,[ref]$e)"
+                            " | Out-Null; $e.Count"], capture_output=True, timeout=60, **office2pdf.NO_WINDOW)
+                check("скрипт Microsoft Office (Word/Excel/PowerPoint)", r.stdout.decode(errors="ignore").strip() == "0",
+                      ("Office установлен" if any(office2pdf.ms_office(k) for k in office2pdf.PROGID) else "Office не установлен")
+                      + " · " + r.stdout.decode(errors="ignore").strip()[:80])
+            except Exception as e:
+                check("скрипт Microsoft Office (Word/Excel/PowerPoint)", False, repr(e)[:200])
 
         js("openDialog()")
         check("Открыть файл", wait_for(f"state.doc && state.doc.name === {src.name!r}"), js("state.doc && state.doc.name"))

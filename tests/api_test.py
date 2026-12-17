@@ -169,17 +169,53 @@ def main():
               lambda: "оборудования" in pm.open(stream=server.DOCS[S]["doc"].tobytes(), filetype="pdf")[0].get_text())
     else:
         print("Tesseract не найден — проверки распознавания пропущены")
-    if server.find_soffice():
-        from docx import Document
-        dd = Document()
-        dd.add_paragraph("Привет из Word")
+    from docx import Document
+    import openpyxl
+    from pptx import Presentation
+
+    def office_file(kind):
         bb = io.BytesIO()
-        dd.save(bb)
+        if kind == "docx":
+            dd = Document()
+            dd.add_paragraph("Привет из Word")
+            t = dd.add_table(rows=1, cols=2)
+            t.cell(0, 0).text, t.cell(0, 1).text = "Ячейка", "9400"
+            dd.save(bb)
+        elif kind == "xlsx":
+            wb = openpyxl.Workbook()
+            wb.active.append(["Привет из Excel", 9400])
+            wb.save(bb)
+        else:
+            pr = Presentation()
+            pr.slides.add_slide(pr.slide_layouts[0]).shapes.title.text = "Привет из PowerPoint"
+            pr.save(bb)
         bb.seek(0)
-        check("Office → PDF", lambda: ok(c.post("/api/office", data={"file": (bb, "a.docx")},
-                                              content_type="multipart/form-data")) and None)
+        return bb
+
+    def office(kind, expect):
+        r = c.post("/api/office", data={"file": (office_file(kind), "a." + kind)}, content_type="multipart/form-data")
+        j = ok(r).get_json()
+        text = server.DOCS[j["id"]]["doc"][0].get_text()
+        assert expect in " ".join(text.split()), text[:200]
+        return j.get("via")
+
+    real = server.find_soffice
+    server.find_soffice = lambda: None  # без LibreOffice и Microsoft Office — встроенный конвертер
+    try:
+        check("Word → PDF без Office и LibreOffice", lambda: office("docx", "Привет из Word") and None)
+        check("Excel → PDF без Office и LibreOffice", lambda: office("xlsx", "Привет из Excel") and None)
+        check("PowerPoint → PDF без Office и LibreOffice", lambda: office("pptx", "Привет из PowerPoint") and None)
+
+        def old_doc():
+            r = c.post("/api/office", data={"file": (io.BytesIO(b"x"), "a.doc")}, content_type="multipart/form-data")
+            assert r.status_code == 400 and ".docx" in r.get_json()["error"], r.get_data()[:200]
+        check(".doc без Office — понятное сообщение", old_doc)
+    finally:
+        server.find_soffice = real
+    if server.find_soffice():
+        check("Office → PDF через LibreOffice", lambda: office("docx", "Привет из Word") and None)
     else:
-        print("LibreOffice не найден — Office → PDF пропущено")
+        print("LibreOffice не найден — проверка через LibreOffice пропущена")
 
 
 if __name__ == "__main__":

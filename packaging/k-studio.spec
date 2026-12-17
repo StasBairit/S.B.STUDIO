@@ -26,7 +26,7 @@ tess = ROOT / "build" / "tesseract"
 if tess.exists() and not sys.platform.startswith("linux"):  # на Linux — системный tesseract-ocr (зависимость пакета)
     datas.append((str(tess), "tesseract"))
 
-hidden = ["webview", "selftest", "pdfcore", "convert", "printing", "docx", "openpyxl", "pptx"]
+hidden = ["webview", "selftest", "pdfcore", "convert", "office2pdf", "printing", "docx", "openpyxl", "pptx"]
 if sys.platform.startswith("linux"):
     hidden += ["webview.platforms.qt", "qtpy", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore", "PySide6.QtWebChannel"]
 elif IS_WIN:

@@ -88,7 +88,7 @@ const TOOLS = {
   image: { label: "Вставить изображение", act: () => $("#fImg").click() },
   organize: { label: "Систематизация страниц", mode: true, tip: "Выделяйте страницы щелчком (Ctrl, Shift — несколько), перетаскивайте для смены порядка." },
   merge: { label: "Объединение PDF", act: () => $("#fMerge").click() },
-  office: { label: "Office / LibreOffice → PDF", act: () => $("#fOffice").click(), noDoc: true },
+  office: { label: "Word, Excel, PowerPoint → PDF", act: () => $("#fOffice").click(), noDoc: true },
   comment: { label: "Добавление комментариев", alias: "note" },
   note: { label: "Заметка", mode: true, tip: "Щёлкните по странице, чтобы оставить заметку." },
   highlight: { label: "Выделить маркером", mode: true, tip: "Проведите по тексту мышью — он подсветится." },
@@ -649,14 +649,14 @@ async function mergeFiles(files, after = null) {
 
 async function officeFile(file) {
   if (!file) return;
-  if (!(await askDiscard("Открыть новый документ?"))) return;
   const fd = new FormData();
   fd.append("file", file);
   try {
-    toast("Конвертирую через LibreOffice…", false, 60000);
-    loadDoc(await api("/api/office", { method: "POST", body: fd }));
+    toast("Конвертирую в PDF…", false, 120000);
+    const r = await api("/api/office", { method: "POST", body: fd });
+    loadDoc(r);
     setDirty(true);
-    toast("Готово: " + state.doc.name);
+    toast("Готово: " + state.doc.name + (r.via ? " (" + r.via + ")" : ""));
   } catch (e) {
     toast(e.message, true);
   }
