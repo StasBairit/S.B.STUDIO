@@ -2558,6 +2558,8 @@ def err500(e):
     from werkzeug.exceptions import HTTPException
     if isinstance(e, HTTPException):  # 401/403/413 и т. п. — отдаём как есть
         return jsonify({"error": e.description}), e.code
+    if isinstance(e, IndexError):  # запрос к странице, которой нет (документ уже другой)
+        return jsonify({"error": "Страницы нет"}), 404
     app.logger.exception(e)
     return jsonify({"error": f"Ошибка: {e}"}), 500
 

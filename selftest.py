@@ -181,6 +181,12 @@ def run(window, tmp, src, scan):
 
         js("openDialog()")
         check("Открыть скан", wait_for(f"state.doc && state.doc.name === {scan.name!r}"))
+        check("второй документ — во вкладке, первый не закрыт", wait_for("state.tabs.length === 2"), js("state.tabs.length"))
+        js("switchTab(state.tabs[0].id)")
+        check("переключение вкладок", wait_for(f"state.doc.name === 'копия.pdf' || state.doc.name === {src.name!r}")
+              and wait_for("document.querySelectorAll('.page-wrap').length === state.doc.pages.length"), js("state.doc.name"))
+        js("switchTab(state.tabs[1].id)")
+        wait_for(f"state.doc.name === {scan.name!r}")
         if env.get("ocr"):
             js("window.__w=null; fetch(`/api/${state.doc.id}/words/0`).then(r=>r.json()).then(v=>window.__w=v)")
             w = wait_for("window.__w", 90) or {}
