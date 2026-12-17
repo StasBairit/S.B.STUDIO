@@ -75,6 +75,39 @@ def run(window, tmp, src, scan):
             time.sleep(0.3)
         return js(code)
 
+    def edit_text(find, new, timeout=90):
+        """Правка текста так же, как это делает человек: режим «Правка текста» (E), двойной щелчок
+        по строке, новый текст, Enter. Результат проверяется по тексту страницы на сервере."""
+        t0 = time.time()
+        js("window.__lines=null; cancelEdit(); setTool('edittext');"
+           "getLines(0).then(r => { window.__lines = r.items.map(i => i.text); })")
+        lines = wait_for("window.__lines", timeout) or []
+        t_lines = time.time() - t0
+        k = next((n for n, t in enumerate(lines) if find in t), None)
+        if k is None:
+            return False, "строка не найдена: " + " | ".join(lines)[:120]
+        sel = f'.page-wrap[data-page="0"] .span[data-k="{k}"]'
+        js("loadPage(0)")  # окно самопроверки скрыто — страницы сами не подгружаются
+        if not wait_for(f"Boolean(document.querySelector({sel!r}))", 20):
+            return False, "строки нет на странице: " + str(js("JSON.stringify([state.tool, state.doc && state.doc.name, "
+                                                             "document.querySelectorAll('.span').length, "
+                                                             "document.querySelectorAll('.page-wrap').length, "
+                                                             "[...document.querySelectorAll('.page-wrap')].map(w => w.dataset.page + ':' + w.dataset.ver).join(',')])"))
+        js(f"document.querySelector({sel!r}).dispatchEvent(new MouseEvent('dblclick', {{bubbles: true, cancelable: true, view: window}}))")
+        if not wait_for("Boolean(document.querySelector('textarea.editor'))", 20):
+            return False, "поле правки не открылось"
+        js(f"(() => {{ const ta = document.querySelector('textarea.editor'); ta.value = {new!r};"
+           "ta.dispatchEvent(new Event('input', {bubbles: true}));"
+           "ta.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); })()")
+        t1 = time.time()
+        wait_for("!document.querySelector('.page.busy') && !document.querySelector('textarea.editor')", timeout)
+        t_edit = time.time() - t1
+        js("window.__w=null; fetch(`/api/${state.doc.id}/words/0`).then(r=>r.json()).then(v=>window.__w=v)")
+        w = wait_for("window.__w", timeout) or {}
+        text = " | ".join(i.get("text", "") for i in w.get("items", []))
+        js("setTool('select'); window.__w=null; window.__lines=null")
+        return new in text, f"строки {t_lines:.1f} с, правка {t_edit:.1f} с · " + text[:100]
+
     try:
         window.events.loaded.wait(60)
         wait_for("Boolean(window.pywebview && window.pywebview.api && window.pywebview.api.open_dialog)", 30)
@@ -87,6 +120,8 @@ def run(window, tmp, src, scan):
         js("openDialog()")
         check("Открыть файл", wait_for(f"state.doc && state.doc.name === {src.name!r}"), js("state.doc && state.doc.name"))
         check("отрисовка страницы", wait_for("document.querySelectorAll('.page img, .page canvas').length > 0"))
+        ok, info = edit_text("Договор поставки", "Договор поставки № 77 изменён")
+        check("правка текста в обычном PDF", ok, info)
         # выделение текста → системное «копировать»: событие copy должно забрать выделенный текст
         js("window.__cp=null; document.addEventListener('copy', e => { window.__cp = e.defaultPrevented ? 'ok' : 'no'; }, {once: true});"
            "selectAllText().then(() => { syncDomSel(); window.__cpx = document.execCommand('copy'); })")
@@ -146,8 +181,14 @@ def run(window, tmp, src, scan):
 
         js("openDialog()")
         check("Открыть скан", wait_for(f"state.doc && state.doc.name === {scan.name!r}"))
+        check("второй документ — во вкладке, первый не закрыт", wait_for("state.tabs.length === 2"), js("state.tabs.length"))
+        js("switchTab(state.tabs[0].id)")
+        check("переключение вкладок", wait_for(f"state.doc.name === 'копия.pdf' || state.doc.name === {src.name!r}")
+              and wait_for("document.querySelectorAll('.page-wrap').length === state.doc.pages.length"), js("state.doc.name"))
+        js("switchTab(state.tabs[1].id)")
+        wait_for(f"state.doc.name === {scan.name!r}")
         if env.get("ocr"):
-            js("fetch(`/api/${state.doc.id}/words/0`).then(r=>r.json()).then(v=>window.__w=v)")
+            js("window.__w=null; fetch(`/api/${state.doc.id}/words/0`).then(r=>r.json()).then(v=>window.__w=v)")
             w = wait_for("window.__w", 90) or {}
             text = " ".join(i.get("text", "") for i in w.get("items", []))
             ok = "Договор" in text and "360" in text
@@ -163,6 +204,8 @@ def run(window, tmp, src, scan):
                 except Exception as e:
                     diag = repr(e)
             check("распознан текст скана", ok, text[:80] or (str(w)[:200] + " " + diag))
+            ok, info = edit_text("Договор", "Договор поставки 999 ПРАВКА")
+            check("правка текста на скане", ok, info)
 
         # восстановление после сбоя: подкладываем черновик «упавшего» запуска
         fake = tmp / "crash"

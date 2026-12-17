@@ -14,6 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const state = {
   doc: null, zoom: 1, zoomMode: "fit", tool: "select", tab: "all", ver: 0,
+  tabs: [], // открытые документы (вкладки): у каждого свой масштаб, прокрутка, поиск и признак «изменён»
   cache: {}, // ключ `${вид}:${страница}` -> данные (сбрасывается при каждом изменении документа)
   editing: null, handle: null, dirty: false, place: null, pendingTool: null,
   sel: null, // выделенный текст {page, a, b}
@@ -239,7 +240,8 @@ function updateChrome() {
   $$('[data-act="redo"]').forEach((b) => (b.disabled = !has || !state.doc.canRedo));
   document.title = has ? `${state.dirty ? "● " : ""}${state.doc.name} — S.B.STUDIO` : "S.B.STUDIO";
   DESK()?.set_title(document.title);
-  DESK()?.set_dirty(!!(has && state.dirty));
+  DESK()?.set_dirty(anyDirty());
+  renderDocTabs();
   const zs = $("#zoomSel");
   if (["fit", "page"].includes(state.zoomMode)) zs.value = state.zoomMode;
   else if ([...zs.options].some((o) => o.value == state.zoom && o.value !== "custom")) zs.value = String(state.zoom);
@@ -249,6 +251,58 @@ function updateChrome() {
 }
 
 function setDirty(v) { state.dirty = v; updateChrome(); }
+
+// ---------- вкладки документов ----------
+function tabOf(id) { return state.tabs.find((t) => t.id === id); }
+function anyDirty() { return !!state.dirty || state.tabs.some((t) => (!state.doc || t.id !== state.doc.id) && t.dirty); }
+function ctxSave() {
+  const t = state.doc && tabOf(state.doc.id);
+  if (!t) return;
+  Object.assign(t, { doc: state.doc, handle: state.handle, path: state.path, dirty: state.dirty, zoom: state.zoom,
+    zoomMode: state.zoomMode, scroll: $("#viewer").scrollTop, search: state.search });
+}
+function renderDocTabs() {
+  const bar = $("#docTabs");
+  if (!bar) return;
+  bar.hidden = !state.tabs.length;
+  bar.innerHTML = state.tabs.map((t) => {
+    const cur = state.doc && t.id === state.doc.id;
+    const name = cur ? state.doc.name : t.doc.name, dirty = cur ? state.dirty : t.dirty;
+    return `<div class="dtab${cur ? " active" : ""}" data-id="${t.id}" title="${esc(name)}"><span class="n">${esc(name)}</span>` +
+      `${dirty ? '<span class="dirty">●</span>' : ""}<button class="x" data-close="${t.id}" title="Закрыть (Ctrl+W)">×</button></div>`;
+  }).join("") + `<button class="dtab add" data-act="open" title="Открыть ещё PDF (Ctrl+O)">+</button>`;
+}
+function switchTab(id) {
+  if (!state.doc || state.doc.id === id) return;
+  const t = tabOf(id);
+  if (!t) return;
+  cancelEdit();
+  ctxSave();
+  restoreTab(t);
+}
+function restoreTab(t) {
+  Object.assign(state, { doc: t.doc, handle: t.handle, path: t.path, dirty: t.dirty, zoom: t.zoom, zoomMode: t.zoomMode, search: t.search });
+  state.cache = {};
+  state.ver++;
+  state.orgSel.clear();
+  state.annSel = null;
+  clearSel();
+  if (state.tool === "place") setTool("select");
+  renderAll();
+  $("#viewer").scrollTop = t.scroll || 0;
+  if (state.panel) openPanel(state.panel);
+  refreshCommentCount();
+  updateChrome();
+}
+async function closeTab(id) {
+  if (state.doc && state.doc.id !== id) switchTab(id);
+  await closeDoc();
+}
+function nextTab(d) {
+  if (state.tabs.length < 2 || !state.doc) return;
+  const k = state.tabs.findIndex((t) => t.id === state.doc.id);
+  switchTab(state.tabs[(k + d + state.tabs.length) % state.tabs.length].id);
+}
 
 // ---------- диалоги ----------
 function dialog(html, { ok = "OK", cancel = "Отмена", onOpen, validate, wide } = {}) {
@@ -323,16 +377,19 @@ async function openPath(path, password = null) {
 const PDF_TYPES = [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }];
 
 async function openDialog() {
-  if (!(await askDiscard("Открыть другой файл?"))) return;
+  // можно выбрать сразу несколько файлов — каждый откроется в своей вкладке
   if (DESK()) {
-    const path = await DESK().open_dialog();
-    if (path) openPath(path);
+    let paths = await DESK().open_dialog();
+    if (!paths) return;
+    if (!Array.isArray(paths)) paths = [paths];
+    for (const p of paths) await openPath(p);
     return;
   }
   if (window.showOpenFilePicker) {
     try {
-      const [h] = await window.showOpenFilePicker({ types: PDF_TYPES, id: "pdfstudio" });
-      return openFile(await h.getFile(), h);
+      const hs = await window.showOpenFilePicker({ types: PDF_TYPES, id: "pdfstudio", multiple: true });
+      for (const h of hs) await openFile(await h.getFile(), h);
+      return;
     } catch (e) {
       if (e.name === "AbortError") return;
     }
@@ -361,7 +418,9 @@ async function openFile(file, handle = null, password = null) {
 }
 
 function loadDoc(info, handle = null) {
-  if (state.doc && state.doc.id !== info.id) fetch(`/api/${state.doc.id}/close`, { method: "POST" }).catch(() => {});
+  // документ открывается в новой вкладке, уже открытые остаются
+  ctxSave();
+  if (!tabOf(info.id)) state.tabs.push({ id: info.id, doc: info });
   state.doc = info;
   state.handle = handle;
   state.path = info.path || null;  // настольный режим: где лежит файл на диске
@@ -551,7 +610,13 @@ async function printDlg() {
 }
 
 async function closeDoc() {
+  if (!state.doc) return;
   if (!(await askDiscard("Закрыть документ?"))) return;
+  cancelEdit();
+  const id = state.doc.id, k = state.tabs.findIndex((t) => t.id === id);
+  fetch(`/api/${id}/close`, { method: "POST" }).catch(() => {});
+  state.tabs = state.tabs.filter((t) => t.id !== id);
+  if (state.tabs.length) return restoreTab(state.tabs[Math.min(k, state.tabs.length - 1)]);
   state.doc = null;
   state.handle = null;
   state.dirty = false;
@@ -730,6 +795,7 @@ function renderAll() {
     const wrap = document.createElement("section");
     wrap.className = "page-wrap";
     wrap.dataset.page = i;
+    wrap.dataset.doc = state.doc.id;
     wrap.innerHTML = `<div class="page-num">${i + 1}</div>
       <div class="page" style="width:${p.w * state.zoom}px;height:${p.h * state.zoom}px"><img alt="" draggable="false"><div class="layer"></div></div>`;
     box.appendChild(wrap);
@@ -745,7 +811,7 @@ function loadPage(i) {
 
 async function refreshPage(i) {
   const wrap = $(`.page-wrap[data-page="${i}"]`);
-  if (!wrap) return;
+  if (!wrap || !state.doc || i >= state.doc.pages.length || wrap.dataset.doc !== state.doc.id) return;
   wrap.dataset.ver = state.ver;
   const p = state.doc.pages[i];
   const pg = $(".page", wrap);
@@ -770,7 +836,8 @@ function box(cls, r, z = state.zoom, pad = 0) {
 
 async function drawLayer(i) {
   const wrap = $(`.page-wrap[data-page="${i}"]`);
-  if (!wrap || !state.doc) return;
+  if (!wrap || !state.doc || wrap.dataset.doc !== state.doc.id) return;
+  const doc = state.doc, gone = () => state.doc !== doc || !wrap.isConnected; // вкладку переключили/закрыли
   const layer = $(".layer", wrap), pg = $(".page", wrap);
   const ver = state.ver, tool = state.tool;
   const keep = state.editing && layer.contains(state.editing.els[0]) ? state.editing.els : [];
@@ -780,6 +847,7 @@ async function drawLayer(i) {
     if (tool === "edittext") {
       if (state.doc.pages[i].scan && !state.cache[`words:${i}:${ver}`]) pg.classList.add("busy");
       const res = await getLines(i);
+      if (gone()) return;
       pg.classList.remove("busy");
       if (ver !== state.ver || tool !== state.tool) return;
       if (res.ocrMissing) {
@@ -797,6 +865,7 @@ async function drawLayer(i) {
     }
     if (tool === "select" || tool === "hand") {
       const [links, fields] = await Promise.all([getLinks(i), getFields(i)]);
+      if (gone()) return;
       if (ver !== state.ver || tool !== state.tool) return;
       links.forEach((l) => {
         const d = box("lnk", l.rect);
@@ -809,6 +878,7 @@ async function drawLayer(i) {
     }
     if (tool !== "organize") {
       const anns = await getAnnots(i);
+      if (gone()) return;
       if (ver !== state.ver || tool !== state.tool) return;
       if (tool === "select" || tool === "hand" || tool === "note") {
         anns.forEach((a) => {
@@ -1458,8 +1528,11 @@ function placeAt(e, layer) {
   const req = pl.kind === "stamp"
     ? commit("annot", { page: i, type: "stamp", bbox, png: pl.url, author: drawVals().author }, i)
     : commit("image", { page: i, bbox, png: pl.url }, i);
-  req.then((r) => r && toast(pl.kind === "image" ? "Изображение вставлено." : "Готово. Щёлкните ещё раз, чтобы поставить ещё; Esc — закончить.", false, 3500));
-  if (pl.kind === "image") setTool("select");
+  // один щелчок — одна подпись/штамп/картинка: иначе, пока страница перерисовывается,
+  // повторные щелчки ставят лишние копии. Ещё одну — снова через инструмент.
+  $(".ghost-sig")?.remove();
+  setTool("select");
+  req.then((r) => r && toast({ image: "Изображение вставлено.", sign: "Подпись поставлена.", stamp: "Штамп поставлен." }[pl.kind] || "Готово.", false, 2500));
 }
 function moveGhost(e) {
   if (state.tool !== "place" || !state.place) return;
@@ -1475,7 +1548,8 @@ function moveGhost(e) {
   }
   const [x, y] = layerPoint(e, layer);
   const w = state.place.w * state.zoom;
-  Object.assign(g.style, { width: w + "px", left: x - w / 2 + "px", top: y - w / state.place.aspect / 2 + "px" });
+  const h = w / state.place.aspect;
+  Object.assign(g.style, { width: w + "px", height: h + "px", left: x - w / 2 + "px", top: y - h / 2 + "px" });
 }
 
 async function imageFile(file) {
@@ -2021,7 +2095,7 @@ async function signDlg() {
   const img = new Image();
   img.src = url;
   await img.decode();
-  setPlaceMode({ kind: "sign", url, w: +f.w.value, aspect: img.width / img.height }, "Щёлкните по странице, куда поставить подпись. Esc — закончить.");
+  setPlaceMode({ kind: "sign", url, w: +f.w.value, aspect: img.width / img.height }, "Щёлкните по странице, куда поставить подпись. Esc — отмена.");
 }
 
 const sigPad = { canvas: null, empty: true };
@@ -2134,7 +2208,7 @@ async function stampDlg() {
   const img = new Image();
   img.src = url;
   await img.decode();
-  setPlaceMode({ kind: "stamp", url, w: +f.w.value, aspect: img.width / img.height }, "Щёлкните по странице, куда поставить штамп. Esc — закончить.");
+  setPlaceMode({ kind: "stamp", url, w: +f.w.value, aspect: img.width / img.height }, "Щёлкните по странице, куда поставить штамп. Esc — отмена.");
 }
 
 function keysDlg() {
@@ -2183,6 +2257,13 @@ async function undoRedo(kind) {
   if (!state.doc) return;
   cancelEdit();
   try { apply(await api(`/api/${state.doc.id}/${kind}`, { method: "POST" })); } catch (e) { toast(e.message, true); }
+}
+
+// после выбора шрифта/размера/цвета фокус возвращаем документу — иначе клавиши уходят в поле
+$("#ctxbar").addEventListener("change", (e) => { if (e.target.matches("select, input[type=checkbox], input[type=color]")) e.target.blur(); });
+if (/Mac/.test(navigator.platform)) {
+  $$('#ctxbar [data-act="undo"]').forEach((b) => (b.title = "Отменить (⌘Z или Ctrl+Z)"));
+  $$('#ctxbar [data-act="redo"]').forEach((b) => (b.title = "Повторить (⇧⌘Z, ⌘Y или Ctrl+Y)"));
 }
 
 // ---------- меню, кнопки, клавиши ----------
@@ -2239,7 +2320,21 @@ $("#swatches").addEventListener("click", (e) => {
 });
 $("#dColor").addEventListener("input", () => { markColor.user = true; $$(".sw").forEach((s) => s.classList.remove("on")); });
 
-$("#fOpen").addEventListener("change", (e) => { openFile(e.target.files[0]); e.target.value = ""; });
+$("#fOpen").addEventListener("change", async (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  for (const f of files) await openFile(f);
+});
+$("#docTabs").addEventListener("mousedown", (e) => {
+  const tab = e.target.closest(".dtab[data-id]");
+  if (!tab) return;
+  if (e.button === 1) { e.preventDefault(); return closeTab(tab.dataset.id); }  // колесо мыши — закрыть
+  if (e.button === 0 && !e.target.closest("[data-close]")) switchTab(tab.dataset.id);
+});
+$("#docTabs").addEventListener("click", (e) => {
+  const x = e.target.closest("[data-close]");
+  if (x) { e.stopPropagation(); closeTab(x.dataset.close); }
+});
 $("#fMerge").addEventListener("change", (e) => { mergeFiles([...e.target.files]); e.target.value = ""; });
 $("#fInsert").addEventListener("change", (e) => { mergeFiles([...e.target.files], +e.target.dataset.after); e.target.value = ""; });
 $("#fOffice").addEventListener("change", (e) => { officeFile(e.target.files[0]); e.target.value = ""; });
@@ -2250,7 +2345,8 @@ $("#fImg").addEventListener("change", (e) => { imageFile(e.target.files[0]); e.t
 document.addEventListener("keydown", (e) => {
   if ($("#dlg").open) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
-  const inField = e.target.matches?.("input, textarea, select");
+  // поля оформления сверху (шрифт, размер, «Ж», цвет) не должны «съедать» Ctrl+Z / Ctrl+Y и другие клавиши
+  const inField = e.target.matches?.("input, textarea, select") && !e.target.closest?.("#ctxbar");
   if (mod && (k === "o" || k === "щ")) { e.preventDefault(); return openDialog(); }
   if (mod && (k === "s" || k === "ы")) { e.preventDefault(); return e.shiftKey ? saveAs() : save(); }
   if (!state.doc) return;
@@ -2258,6 +2354,9 @@ document.addEventListener("keydown", (e) => {
   if (mod && (k === "f" || k === "а")) { e.preventDefault(); return openPanel("search"); }
   if (mod && (k === "d" || k === "в")) { e.preventDefault(); return openPanel("props"); }
   if (mod && (k === "w" || k === "ц")) { e.preventDefault(); return closeDoc(); }
+  if (e.ctrlKey && k === "tab") { e.preventDefault(); return nextTab(e.shiftKey ? -1 : 1); }
+  if (mod && k === "pagedown") { e.preventDefault(); return nextTab(1); }
+  if (mod && k === "pageup") { e.preventDefault(); return nextTab(-1); }
   if (mod && (k === "=" || k === "+")) { e.preventDefault(); return ACTS.zoomIn(); }
   if (mod && k === "-") { e.preventDefault(); return ACTS.zoomOut(); }
   if (mod && k === "0") { e.preventDefault(); return ACTS.zoomPage(); }
@@ -2301,12 +2400,13 @@ viewer.addEventListener("drop", async (e) => {
   if (!pdfs.length && img && state.doc) return imageFile(img);
   if (!pdfs.length && img) return imagesToPdf(files.filter((f) => /^image\//.test(f.type)));
   if (!pdfs.length) return toast("Это не PDF", true);
-  if (!state.doc) return pdfs[0].pywebviewFullPath ? openPath(pdfs[0].pywebviewFullPath) : openFile(pdfs[0]);
-  if (await askYes("Что сделать с файлом?", pdfs.map((f) => f.name).join(", "), "Добавить в конец документа", "Открыть отдельно")) mergeFiles(pdfs);
-  else openFile(pdfs[0]);
+  const openAll = async () => { for (const f of pdfs) await (f.pywebviewFullPath ? openPath(f.pywebviewFullPath) : openFile(f)); };
+  if (!state.doc) return openAll();
+  if (await askYes("Что сделать с файлом?", pdfs.map((f) => f.name).join(", "), "Добавить в конец документа", "Открыть во вкладках")) mergeFiles(pdfs);
+  else openAll();
 });
 
-window.addEventListener("beforeunload", (e) => { if (state.dirty) e.preventDefault(); });
+window.addEventListener("beforeunload", (e) => { if (anyDirty()) e.preventDefault(); });
 let resizeTm;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTm);

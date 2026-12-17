@@ -164,6 +164,7 @@ def snapshot(st, keep_ocr=False):
     st["redo"].clear()
     st["rev"] = st.get("rev", 0) + 1
     if not keep_ocr:
+        ocr_cancel(st)  # страница меняется — фоновое распознавание устарело
         st["ocr"].clear()
         st.pop("skew", None)
 
@@ -171,6 +172,7 @@ def snapshot(st, keep_ocr=False):
 def reload(st, data):
     st["doc"].close()
     st["doc"] = pymupdf.open(stream=data, filetype="pdf")
+    ocr_cancel(st)
     st["ocr"].clear()
     st.pop("skew", None)
 
@@ -714,8 +716,69 @@ def page_words(st, pno):
     return res
 
 
+PREFETCH_PAGES = 2
+
+
+def ocr_prefetch(st):
+    """Сразу после открытия запускаем Tesseract на первых сканах в фоне (отдельные процессы).
+    Сервер тем временем отдаёт картинки страниц, а к первой правке текст уже распознан."""
+    if not tesseract_ok():
+        return
+    jobs = st.setdefault("ocr_jobs", {})
+    for pno, page in enumerate(st["doc"]):
+        if len(jobs) >= PREFETCH_PAGES:
+            break
+        if pno in st["ocr"] or pno in jobs or not is_scan(page):
+            continue
+        try:
+            jobs[pno] = ocr_start(page, threads=1)
+            scan_skew(st, pno)  # пока Tesseract работает — наклон скана, он нужен при первой правке
+        except Exception as e:  # распознаем позже, по запросу
+            logging.warning("фоновое распознавание: %s", e)
+            break
+
+
+def ocr_take(st, pno):
+    """Результат фонового распознавания страницы, если он ещё годится (страницу не меняли)."""
+    job = st.get("ocr_jobs", {}).pop(pno, None)
+    return None if job is None else ocr_finish(*job)
+
+
+def ocr_drop(job):
+    pix, procs = job
+    for p in procs:
+        try:
+            p.kill()
+            p.communicate(timeout=5)
+        except Exception:
+            pass
+        try:
+            os.remove(p._kul_src)
+        except OSError:
+            pass
+
+
+def ocr_cancel(st):
+    for job in st.pop("ocr_jobs", {}).values():
+        ocr_drop(job)
+
+
+def _ocr_cancel_all():
+    for st in list(DOCS.values()):
+        ocr_cancel(st)
+
+
+import atexit  # noqa: E402
+atexit.register(_ocr_cancel_all)  # не оставлять временные картинки фонового распознавания
+
+
 def ocr_many(st, pnos):
     """Распознать несколько сканов сразу: по 4 страницы параллельно."""
+    for p in pnos:
+        if p not in st["ocr"]:
+            items = ocr_take(st, p)
+            if items is not None:
+                st["ocr"][p] = fill_table_cells(st["doc"][p], items)
     todo = [p for p in pnos if p not in st["ocr"]]
     batch = max(1, min(4, (os.cpu_count() or 2) // 2))
     for k in range(0, len(todo), batch):
@@ -753,8 +816,10 @@ def _page_words(st, pno):
     if not tesseract_ok():
         return {"scan": True, "items": [], "ocrMissing": True}
     if pno not in st["ocr"]:
-        items = fill_table_cells(page, ocr_page(page))
+        raw = ocr_take(st, pno)
+        items = fill_table_cells(page, raw if raw is not None else ocr_page(page))
         st["ocr"][pno] = items
+        ocr_prefetch(st)  # следующий скан — заранее
     return {"scan": True, "items": st["ocr"][pno]}
 
 
@@ -839,6 +904,7 @@ def open_bytes(data, name, pw=None, path=None):
     doc_id = uuid.uuid4().hex[:12]
     DOCS[doc_id] = {"doc": doc, "name": name, "undo": [], "redo": [], "ocr": {}, "path": path}
     res = info(doc_id)
+    ocr_prefetch(DOCS[doc_id])
     res["path"] = path
     return jsonify(res)
 
@@ -990,7 +1056,9 @@ def api_autosave():
 @app.post("/api/<doc_id>/close")
 def api_close(doc_id):
     """Документ закрыт (открыт другой или окно закрывается) — освобождаем память и черновик."""
-    DOCS.pop(doc_id, None)
+    st = DOCS.pop(doc_id, None)
+    if st:
+        ocr_cancel(st)
     _drop_recovery(doc_id)
     return jsonify({"ok": True})
 
@@ -2490,6 +2558,8 @@ def err500(e):
     from werkzeug.exceptions import HTTPException
     if isinstance(e, HTTPException):  # 401/403/413 и т. п. — отдаём как есть
         return jsonify({"error": e.description}), e.code
+    if isinstance(e, IndexError):  # запрос к странице, которой нет (документ уже другой)
+        return jsonify({"error": "Страницы нет"}), 404
     app.logger.exception(e)
     return jsonify({"error": f"Ошибка: {e}"}), 500
 
