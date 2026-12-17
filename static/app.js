@@ -1615,8 +1615,27 @@ pages.addEventListener("dblclick", (e) => {
   const span = e.target.closest(".span");
   if (span && state.tool === "edittext") { e.preventDefault(); return editSpan(span); }
   const layer = e.target.closest(".layer");
+  if (layer && state.tool === "edittext") { e.preventDefault(); return editMissed(e, layer); }
   if (layer && state.tool === "select") { e.preventDefault(); clearSel(); editAt(e, layer); }
 });
+// строка скана, которую распознавание страницы пропустило: распознаём только её по месту щелчка
+async function editMissed(e, layer) {
+  const i = pageOf(layer);
+  if (!state.doc.pages[i].scan) return;
+  const [x, y] = layerPoint(e, layer);
+  const pg = layer.closest(".page"), doc = state.doc;
+  pg.classList.add("busy");
+  let r;
+  try {
+    r = await api(`/api/${doc.id}/ocr-at`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page: i, x: x / state.zoom, y: y / state.zoom }) });
+  } catch (err) { return toast(err.message, true); } finally { pg.classList.remove("busy"); }
+  if (state.doc !== doc) return;
+  if (!r.item) return toast("Здесь не нашлось текста для правки.");
+  delete state.cache[`words:${i}:${state.ver}`];
+  await drawLayer(i);
+  editItem(i, r.item);
+}
 async function editSpan(span) {
   const i = pageOf(span);
   const res = await getLines(i);

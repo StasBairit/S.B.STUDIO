@@ -45,6 +45,8 @@ def make_files(tmp):
     tp.insert_font(fontname="F", fontfile=font)
     tp.insert_font(fontname="B", fontfile=str(server.BASE / "fonts" / "LiberationSerif-Bold.ttf"))
     # шапка как в настоящем КП: мелкие реквизиты по краям, крупное жирное название по центру
+    tp.insert_text((62, 55), "КЫРГЫЗСКАЯ РЕСПУБЛИКА", fontsize=10, fontname="F")
+    tp.insert_text((440, 55), "КЫРГЫЗ РЕСПУБЛИКАСЫ", fontsize=10, fontname="F")
     for x, cap in ((70, "Наименование организации:"), (450, "Мекемени аталышы:")):
         tp.insert_text((x, 70), cap, fontsize=10, fontname="F")
         tp.insert_text((x + 16, 85), "ОсОО", fontsize=10, fontname="F")
@@ -219,6 +221,12 @@ def run(window, tmp, src, scan):
             # крупное название по центру шапки, между двумя мелкими строками на той же высоте
             ok, info = edit_text("=«Компсервис»", "«Компсервис ПРАВКА»")
             check("правка крупного текста по центру шапки скана", ok, info)
+            # строка, которую распознавание страницы пропустило: двойной щелчок распознаёт её по месту
+            js("window.__r=null; fetch(`/api/${state.doc.id}/ocr-at`, {method:'POST', headers:{'Content-Type':'application/json'},"
+               "body: JSON.stringify({page:0, x:290, y:64})}).then(r=>r.json()).then(v=>window.__r=v)")
+            r = wait_for("window.__r", 60) or {}
+            got = (r.get("item") or {}).get("text", "")
+            check("распознавание строки по щелчку (пропущенный текст)", got.replace(" ", "").upper() == "ОСОО", got or str(r)[:120])
 
         # восстановление после сбоя: подкладываем черновик «упавшего» запуска
         fake = tmp / "crash"
