@@ -228,22 +228,26 @@ def int_to_hex(c):
 
 
 def bg_color(page, rect):
-    """Цвет фона вокруг прямоугольника: самый частый цвет по его краю."""
-    r = pymupdf.Rect(rect) + (-2, -2, 2, 2)
+    """Цвет фона под прямоугольником: самый частый цвет внутри него и по краю.
+    Раньше брался только край — в ячейке таблицы он попадал на линии рамки, и под исправленным
+    текстом появлялась серая или чёрная плашка. Цвета группируются (на сканах фон с шумом)."""
+    r = pymupdf.Rect(rect) + (-1, -1, 1, 1)
     r &= page.rect
     if r.is_empty:
         return (1, 1, 1)
-    pix = page.get_pixmap(clip=r, dpi=72, alpha=False)
+    pix = page.get_pixmap(clip=r, dpi=96, alpha=False)
     w, h = pix.width, pix.height
-    cnt = Counter()
-    for x in range(w):
-        cnt[pix.pixel(x, 0)] += 1
-        cnt[pix.pixel(x, h - 1)] += 1
+    groups = {}
     for y in range(h):
-        cnt[pix.pixel(0, y)] += 1
-        cnt[pix.pixel(w - 1, y)] += 1
-    c = cnt.most_common(1)[0][0]
-    return tuple(v / 255 for v in c[:3])
+        for x in range(w):
+            c = pix.pixel(x, y)[:3]
+            key = (c[0] >> 4, c[1] >> 4, c[2] >> 4)
+            g = groups.setdefault(key, [0, 0, 0, 0])
+            g[0] += 1; g[1] += c[0]; g[2] += c[1]; g[3] += c[2]
+    if not groups:
+        return (1, 1, 1)
+    n, rs, gs, bs = max(groups.values(), key=lambda g: g[0])
+    return (rs / n / 255, gs / n / 255, bs / n / 255)
 
 
 def text_color_in(page, rect, bg):
@@ -297,6 +301,56 @@ def stroke_width(pix, x0, y0, x1, y1):
         if run:
             runs.append(run)
     return statistics.median(runs) if len(runs) >= 6 else 0
+
+
+def dark_mask(img):
+    import numpy as np
+    return np.asarray(img.convert("L")) < 110
+
+
+def ink_baseline(dark, x0, y0, x1, y1):
+    """Базовая линия строки по самим буквам (в пикселях картинки) или None.
+    Рамка распознавания захватывает соринки и точки под строкой — тогда её низ ниже букв,
+    и новый текст при правке съезжал вниз. Низ плотной полосы строки — это низ букв без выносных."""
+    import numpy as np
+    H, W = dark.shape
+    x0, x1 = max(int(x0), 0), min(int(x1), W)
+    y0, y1 = max(int(y0), 0), min(int(y1) + 1, H)
+    if x1 - x0 < 4 or y1 - y0 < 6:
+        return None
+    rows = dark[y0:y1, x0:x1].sum(axis=1)
+    if rows.max() <= 0:
+        return None
+    dense = np.flatnonzero(rows >= rows.max() * 0.3)
+    return y0 + int(dense[-1]) + 1
+
+
+def word_inks(img, boxes, dark=None):
+    """Толщина штрихов для каждого прямоугольника (в пикселях картинки): среднее по средней
+    половине длин горизонтальных серий тёмных пикселей в средней полосе строки.
+    Точнее медианы по целой строке: отличает жирные слова от обычных в одной строке."""
+    import numpy as np
+    if dark is None:
+        dark = dark_mask(img)
+    H, W = dark.shape
+    out = []
+    for x0, y0, x1, y1 in boxes:
+        x0, x1 = max(int(x0), 0), min(int(x1), W)
+        y0, y1 = max(int(y0), 0), min(int(y1), H)
+        h = y1 - y0
+        sub = dark[y0 + h // 4: y1 - h // 4, x0:x1]
+        if sub.size == 0:
+            out.append(0.0)
+            continue
+        pad = np.zeros((sub.shape[0], 1), dtype=np.int8)
+        d = np.diff(np.hstack([pad, sub.astype(np.int8), pad]), axis=1)
+        runs = np.sort(np.flatnonzero(d.ravel() == -1) - np.flatnonzero(d.ravel() == 1))
+        if len(runs) < 6:
+            out.append(0.0)
+            continue
+        q = len(runs) // 4
+        out.append(float(runs[q:len(runs) - q].mean()))
+    return out
 
 
 def _tsv_words(stdout):
@@ -564,6 +618,7 @@ def ocr_finish(pix, procs):
         return best if bo > 0.6 else None
 
     k = 72 / OCR_DPI
+    dark = dark_mask(pix.img)
     letters = [ch for w in main for ch in w["text"] if ch.isalpha()]
     cyr_page = bool(letters) and sum(ch in CYR for ch in letters) > len(letters) * 0.5
     lines = {}
@@ -590,24 +645,40 @@ def ocr_finish(pix, procs):
             x1 = max(w[2] for w in seg); y1 = max(w[3] for w in seg)
             text = " ".join(w[4] for w in seg)
             size, desc = ocr_size(text, y1 - y0)
+            base = y1 - desc
+            bl = ink_baseline(dark, x0 / k, y0 / k, x1 / k, y1 / k)
+            if bl is not None and y0 + (y1 - y0) * 0.45 <= bl * k < base - 0.3:
+                # под строкой соринка: базовая линия выше низа рамки, и кегль по высоте завышен
+                if not desc:
+                    size = min(size, (bl * k - y0) / 0.73)
+                base = bl * k
             if len(text) >= 4:  # по ширине строки точнее, чем по высоте
                 tl = font_obj("serif").text_length(text, fontsize=1)
                 if tl > 0:
                     size = min(size, (x1 - x0) / tl)
             items.append({
                 "bbox": [x0, y0, x1, y1], "text": text, "size": round(size, 1), "color": None, "font": "ocr",
-                "bold": False, "origin": [x0, y1 - desc], "kind": "serif", "view": True,
+                "bold": False, "origin": [x0, base], "kind": "serif", "view": True,
                 "words": [[round(v, 2) for v in w[:4]] + [w[4]] for w in seg],
                 "_ink": stroke_width(pix, x0 / k, y0 / k, x1 / k, y1 / k) / max(size, 1),
             })
     # обрывки печатей/подписей: короткие и без нормальных штрихов букв
     items = [it for it in items if not (it["_ink"] == 0 and len(it["text"]) <= 3)]
-    # жирный = заметно толще штрихи на кегль, чем у обычного текста страницы
-    inks = [it["_ink"] for it in items if len(it["text"]) >= 4]
-    med = statistics.median(inks) if inks else 0
+    # жирность — по каждому слову: толщина штрихов на кегль заметно больше, чем у обычного текста страницы.
+    # В строке бывают и обычные, и жирные слова («ОсОО «Компсервис»»): шестой элемент слова (1 — жирное)
+    # нужен при правке, чтобы изменённое слово писалось тем же начертанием.
+    allw = [(it, w) for it in items for w in it["words"]]
+    inks = word_inks(pix.img, [(w[0] / k, w[1] / k, w[2] / k, w[3] / k) for _, w in allw], dark)
+    norm = [ink / max(it["size"], 1) for (it, _), ink in zip(allw, inks)]
+    base = [n for (it, w), n in zip(allw, norm) if n > 0 and len(w[4]) >= 3]
+    med = statistics.median(base) if base else 0
+    for (it, w), n in zip(allw, norm):
+        w.append(1 if med and n > med * 1.38 and len(w[4]) >= 2 else 0)
     for it in items:
-        ink = it.pop("_ink")
-        if med and len(it["text"]) >= 2 and ink > med * 1.45:
+        it.pop("_ink")
+        chars = sum(len(w[4]) for w in it["words"])
+        bold_chars = sum(len(w[4]) for w in it["words"] if w[5])
+        if chars and bold_chars * 2 > chars:
             it["bold"] = True
             it["kind"] = "serif-bold"
             tl = font_obj("serif-bold").text_length(it["text"], fontsize=1)
@@ -666,12 +737,18 @@ def _page_words(st, pno):
                 for sp in line["spans"]:
                     if not sp["text"].strip():
                         continue
-                    items.append({
+                    it = {
                         "bbox": list(sp["bbox"]), "text": sp["text"], "size": round(sp["size"], 2),
                         "color": int_to_hex(sp["color"]), "font": sp["font"],
                         "bold": "bold" in sp["font"].lower() or bool(sp["flags"] & 16),
                         "origin": list(sp["origin"]), "kind": font_kind(sp["font"], sp["flags"]),
-                    })
+                    }
+                    # слова фрагмента: при правке перерисовываются только изменённые слова,
+                    # остальные остаются как были (свой шрифт, отступы, табуляция в списках)
+                    ws = [[round(v, 2) for v in w[:4]] + [w[4]] for w in sp.get("words", [])] if page.rotation == 0 else []
+                    if ws and " ".join(w[4] for w in ws) == " ".join(sp["text"].split()):
+                        it["words"] = ws
+                    items.append(it)
         return {"scan": False, "items": items}
     if not tesseract_ok():
         return {"scan": True, "items": [], "ocrMissing": True}
@@ -1034,7 +1111,27 @@ def api_words(doc_id, pno):
     return jsonify(page_words(st, pno))
 
 
-def scan_changes(words, text, size, kind):
+def word_kind(words, cover, kind):
+    """Начертание для нового текста по заменяемым словам скана: жирные слова остаются жирными,
+    обычные — обычными, даже если вся строка распознана с другим начертанием.
+    Вставка (пустой прямоугольник) берёт начертание слова перед ней."""
+    flags = [w for w in words if len(w) > 5]
+    if not flags:
+        return kind
+    if cover.width > 0:
+        hit = [w[5] for w in flags if w[0] >= cover.x0 - 0.5 and w[2] <= cover.x1 + 0.5]
+    else:
+        before = [w for w in flags if w[2] <= cover.x0 + 0.5]
+        hit = [before[-1][5]] if before else [flags[0][5]]
+    if not hit:
+        return kind
+    base = kind.replace("-bold", "")
+    if base == "mono":
+        return kind
+    return base + "-bold" if sum(hit) * 2 > len(hit) else base
+
+
+def scan_changes(words, text, size, kind, exact=False):
     """Что перерисовать на скане: только изменившиеся слова.
     Совпадающие слова в начале и в конце строки остаются картинкой скана.
     Возвращает (прямоугольник для закраски, x начала нового текста, новый текст) или None."""
@@ -1056,8 +1153,9 @@ def scan_changes(words, text, size, kind):
         # кегль по самим заменяемым словам точнее, чем по всей строке
         old_mid = " ".join(old[p:len(old) - sfx])
         tl = font.text_length(old_mid, fontsize=1)
-        if len(old_mid.replace(" ", "")) >= 3 and tl > 0:
-            size = min(max((x1 - x0) / tl, size * 0.85), size * 1.2)
+        # по коротким словам (цифры, «619») оценка шумная и делала новое слово мельче соседних
+        if not exact and len(old_mid.replace(" ", "")) >= 6 and tl > 0:
+            size = min(max((x1 - x0) / tl, size * 0.92), size * 1.12)
     else:  # слова только добавляются: вставка после слова p-1
         x0 = words[p - 1][2] + font.text_length(" ", fontsize=size) if p else words[0][0]
         x1 = x0
@@ -1195,6 +1293,12 @@ def layout_text(page, text, size, kind, vrect, baseline, L, R, in_cell):
         return max(L, min(vrect.x0, R - tw))
 
     tw = font.text_length(text, fontsize=size)
+    if not in_cell:
+        # строка абзаца: начало остаётся на месте (раньше текст уезжал влево, на соседний),
+        # ужимаем не больше чем до 3/4 кегля — дальше пусть лучше выйдет за край, чем станет нечитаемым
+        room = max(R - vrect.x0, 1)
+        s2 = size if tw <= room else max(size * room / tw, size * 0.75)
+        return [(vrect.x0, baseline, text)], s2, pymupdf.Rect(vrect)
     if tw <= avail:
         return [(xpos(tw), baseline, text)], size, pymupdf.Rect(vrect)
     one = size * avail / tw if tw else size  # кегль, если ужать в одну строку
@@ -1282,6 +1386,64 @@ def update_ocr_item(st, pno, j, text, cover, x0, mid, size, kind, color):
     it["size"], it["kind"], it["bold"], it["color"] = size, kind, "bold" in kind, color
 
 
+def native_minimal_edit(st, doc_id, pno, j, text, size, kind, color, vrect):
+    """Правка строки обычного PDF: перерисовать только изменившиеся слова.
+    Если новый текст длиннее места до следующего фрагмента строки, фрагменты справа сдвигаются
+    (раньше новый текст сжимался до нечитаемого). В ячейке таблицы — прежняя логика (вписать в ячейку).
+    Возвращает ответ или None, если этот способ не подходит."""
+    page = st["doc"][pno]
+    words = j["words"]
+    ch = scan_changes(words, text, size, kind, exact=True)
+    if ch is None:
+        return jsonify(info(doc_id))
+    cover, x0, mid, _ = ch
+    items = _page_words(st, pno)["items"]
+    same = lambda o: all(abs(a - b) < 0.01 for a, b in zip(o["bbox"], j["bbox"]))  # noqa: E731
+    others = [o["bbox"] for o in items if not same(o)]
+    L, R, in_cell = text_room(page, vrect, [o for o in others if not pymupdf.Rect(o).intersects(vrect)])
+    if in_cell:
+        return None
+    font = font_obj(kind)
+    space = font.text_length(" ", fontsize=size)
+    end = x0 + font.text_length(mid, fontsize=size)
+    line_h = vrect.height
+    nxt = sorted((o for o in items if not same(o) and o["bbox"][0] >= vrect.x1 - 1
+                  and min(o["bbox"][3], vrect.y1) - max(o["bbox"][1], vrect.y0) > 0.5 * min(line_h, o["bbox"][3] - o["bbox"][1])),
+                 key=lambda o: o["bbox"][0])
+    margin = max([pymupdf.Rect(o).x1 for o in others] + [vrect.x1, page.rect.width - 36])
+    margin = min(margin, page.rect.width - 18)
+    # конец строки после правки: новый текст или оставшиеся справа слова фрагмента
+    tail = [w[2] for w in words if cover.width > 0 and w[0] >= cover.x1 - 0.01]
+    line_end = max([end] + tail)
+    shift = 0.0
+    if nxt:
+        # на сколько сдвинулся конец последнего слова — на столько сдвигаем всё справа
+        # (промежуток и пробел в конце фрагмента сохраняются)
+        if line_end > words[-1][2] + 0.1:
+            shift = line_end - words[-1][2]
+            if nxt[-1]["bbox"][2] + shift > margin + 1:
+                return None  # строка уходит за поля — пусть отработает перенос/вписывание
+    elif end > margin + 1:
+        return None
+    snapshot(st)
+    page = st["doc"][pno]
+    bg = bg_color(page, cover if cover.width > 0 else vrect)
+    rects = [cover + (-0.2, 0.3, 0.2, -0.3)] if cover.width > 0 else []
+    if shift:
+        rects += [pymupdf.Rect(o["bbox"]) + (0, 0.3, 0, -0.3) for o in nxt]
+    for r in rects:
+        page.add_redact_annot(r, fill=bg)
+    if rects:
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
+    baseline = j["origin"][1]
+    if mid.strip():
+        write_text(page, pymupdf.Point(x0, baseline), mid, size, color, kind)
+    for o in nxt if shift else []:
+        write_text(page, pymupdf.Point(o["origin"][0] + shift, o["origin"][1]), o["text"].strip(), o["size"],
+                   o.get("color") or "#000000", o["kind"])
+    return jsonify(info(doc_id))
+
+
 @app.post("/api/<doc_id>/edit")
 def api_edit(doc_id):
     """Заменить фрагмент текста: стереть старый и написать новый в том же месте."""
@@ -1301,6 +1463,10 @@ def api_edit(doc_id):
             ch = scan_changes(j["words"], text.strip(), size, kind)
             if ch is None:
                 return jsonify(info(doc_id))
+            wk = word_kind(j["words"], ch[0], kind)
+            if wk != kind:
+                kind = wk
+                ch = scan_changes(j["words"], text.strip(), size, kind)
         else:  # стиль поменяли или фрагмент уже перенесён на несколько строк — переписываем целиком
             ch = (pymupdf.Rect(vrect), vrect.x0, text.strip(), size)
         cover, x0, mid, size = ch
@@ -1351,6 +1517,11 @@ def api_edit(doc_id):
         if warning:
             res["warning"] = warning
         return jsonify(res)
+    if (not scan and page.rotation == 0 and "\n" not in text and j.get("words") and text.strip()
+            and not j.get("wrapped")):
+        res = native_minimal_edit(st, doc_id, pno, j, text.strip(), size, kind, color, vrect)
+        if res is not None:
+            return res
     rect = from_view_rect(page, vrect)
     origin = j.get("pdfOrigin") or from_view_point(page, j["origin"])
     snapshot(st)
