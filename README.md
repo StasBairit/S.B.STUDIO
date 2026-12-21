@@ -52,11 +52,11 @@ python tests/ocr_test.py           # точность распознавания
 ```bash
 sha256sum -c SHA256SUMS-linux.txt                          # Linux
 shasum -a 256 -c SHA256SUMS-macOS.txt                      # macOS
-Get-FileHash KStudio-1.0.0-Setup.exe -Algorithm SHA256     # Windows (PowerShell), сравнить с SHA256SUMS-windows.txt
+Get-FileHash SBStudio-1.0.0-Setup.exe -Algorithm SHA256     # Windows (PowerShell), сравнить с SHA256SUMS-windows.txt
 ```
 
 Подпись кода включается секретами репозитория, без них сборка идёт без подписи:
-- Windows: `WIN_SIGN_PFX_B64` (сертификат .pfx в base64) и `WIN_SIGN_PASSWORD`. Подписываются KStudio.exe, установщик и деинсталлятор.
+- Windows: `WIN_SIGN_PFX_B64` (сертификат .pfx в base64) и `WIN_SIGN_PASSWORD`. Подписываются SBStudio.exe, установщик и деинсталлятор.
 - macOS: `MAC_CERT_P12_B64` (.p12 с Developer ID Application и Developer ID Installer, в base64), `MAC_CERT_PASSWORD`, `MAC_SIGN_ID`, `MAC_PKG_SIGN_ID`. Нотаризация: `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`.
 - Linux: контакт в пакете задаётся переменной репозитория `MAINTAINER` (`Имя <почта>`).
 

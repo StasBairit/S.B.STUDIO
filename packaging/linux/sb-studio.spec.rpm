@@ -1,6 +1,5 @@
-# RPM для РЕД ОС, ALT, Rocky/RHEL 9+, Fedora (собирается из готовой папки dist/KStudio)
-Name:           k-studio
-Obsoletes:      kul-pdf-studio
+# RPM для РЕД ОС, ALT, Rocky/RHEL 9+, Fedora (собирается из готовой папки dist/SBStudio)
+Name:           sb-studio
 Version:        @VERSION@
 Release:        1
 Summary:        S.B.STUDIO — редактор PDF
@@ -13,15 +12,15 @@ Requires:       tesseract, tesseract-langpack-rus, nss, libxkbcommon-x11, xcb-ut
 Просмотр и редактирование PDF, распознавание сканов, экспорт в Word.
 %install
 mkdir -p %{buildroot}/opt %{buildroot}/usr/bin %{buildroot}/usr/share/applications %{buildroot}/usr/share/icons
-cp -r %{_srcroot}/dist/KStudio %{buildroot}/opt/k-studio
-ln -s /opt/k-studio/KStudio %{buildroot}/usr/bin/k-studio
-cp %{_srcroot}/packaging/linux/k-studio.desktop %{buildroot}/usr/share/applications/
+cp -r %{_srcroot}/dist/SBStudio %{buildroot}/opt/sb-studio
+ln -s /opt/sb-studio/SBStudio %{buildroot}/usr/bin/sb-studio
+cp %{_srcroot}/packaging/linux/sb-studio.desktop %{buildroot}/usr/share/applications/
 cp -r %{_srcroot}/build/icons/hicolor %{buildroot}/usr/share/icons/
 %files
-/opt/k-studio
-/usr/bin/k-studio
-/usr/share/applications/k-studio.desktop
-/usr/share/icons/hicolor/*/apps/k-studio.png
+/opt/sb-studio
+/usr/bin/sb-studio
+/usr/share/applications/sb-studio.desktop
+/usr/share/icons/hicolor/*/apps/sb-studio.png
 %post
 update-desktop-database -q /usr/share/applications 2>/dev/null || true
 gtk-update-icon-cache -q -f /usr/share/icons/hicolor 2>/dev/null || true

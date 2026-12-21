@@ -7,7 +7,7 @@
 # Пишет в $GITHUB_ENV: KEYCHAIN (для очистки) и NOTARY_PROFILE (для build.sh и dmg.yml).
 #   ci-keychain.sh cleanup   — удалить временную связку ключей
 set -euo pipefail
-KC="${RUNNER_TEMP:-/tmp}/k-studio-sign.keychain-db"
+KC="${RUNNER_TEMP:-/tmp}/sb-studio-sign.keychain-db"
 ENV_OUT="${GITHUB_ENV:-/dev/null}"
 
 if [ "${1:-}" = "cleanup" ]; then
@@ -21,7 +21,7 @@ fi
 [ -n "${MAC_CERT_PASSWORD:-}" ] || { echo "Задан MAC_CERT_P12_B64, но нет MAC_CERT_PASSWORD"; exit 1; }
 
 KC_PASS="$(openssl rand -hex 24)"
-P12="${RUNNER_TEMP:-/tmp}/k-studio-sign.p12"
+P12="${RUNNER_TEMP:-/tmp}/sb-studio-sign.p12"
 trap 'rm -f "$P12"' EXIT                       # ключ не остаётся на диске
 printf '%s' "$MAC_CERT_P12_B64" | base64 --decode > "$P12"
 security create-keychain -p "$KC_PASS" "$KC"
@@ -35,9 +35,9 @@ echo "KEYCHAIN=$KC" >> "$ENV_OUT"
 echo "== Сертификаты в связке:"; security find-identity -v "$KC" | grep -E "Developer ID (Application|Installer)" || { echo "В .p12 нет сертификатов Developer ID"; exit 1; }
 
 if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
-  xcrun notarytool store-credentials k-studio-notary --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+  xcrun notarytool store-credentials sb-studio-notary --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
     --password "$APPLE_APP_PASSWORD" --keychain "$KC" >/dev/null
-  echo "NOTARY_PROFILE=k-studio-notary" >> "$ENV_OUT"
+  echo "NOTARY_PROFILE=sb-studio-notary" >> "$ENV_OUT"
   echo "Нотаризация включена"
 else
   echo "Нотаризация выключена: нет APPLE_ID / APPLE_TEAM_ID / APPLE_APP_PASSWORD"

@@ -6,7 +6,7 @@ rem Без интернета: положите в папку windows\ авто�
 rem   MicrosoftEdgeWebView2RuntimeInstallerX64.exe (с сайта Microsoft) — скрипт поставит его сам.
 setlocal EnableExtensions
 set "DIR=%~dp0windows"
-set "LOG=%TEMP%\k-studio-install.log"
+set "LOG=%TEMP%\sb-studio-install.log"
 set "WV2KEY=Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 net session >nul 2>&1
@@ -16,7 +16,7 @@ if errorlevel 1 (
 )
 
 set "SETUP="
-for %%F in ("%DIR%\KStudio-*-Setup.exe") do set "SETUP=%%~fF"
+for %%F in ("%DIR%\SBStudio-*-Setup.exe") do set "SETUP=%%~fF"
 if not defined SETUP (
   echo Не найден установщик в %DIR%
   exit /b 1
@@ -36,9 +36,9 @@ if errorlevel 1 (
 )
 
 echo Проверка установленной программы...
-start "" /wait "%ProgramFiles%\S.B.STUDIO\KStudio.exe" --selftest
+start "" /wait "%ProgramFiles%\S.B.STUDIO\SBStudio.exe" --selftest
 if errorlevel 1 (
-  echo Установлен, но самопроверка нашла ошибки. Журнал: %LOCALAPPDATA%\KStudio\selftest.txt
+  echo Установлен, но самопроверка нашла ошибки. Журнал: %LOCALAPPDATA%\SBStudio\selftest.txt
   exit /b 2
 )
 echo S.B.STUDIO установлен и работает.

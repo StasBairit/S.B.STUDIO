@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.chdir(ROOT)
-os.environ.pop("KSTUDIO_SELFTEST", None)  # рабочий режим: строгая политика окна
+os.environ.pop("SBSTUDIO_SELFTEST", None)  # рабочий режим: строгая политика окна
 
 import desktop  # noqa: E402  (задаёт токен окна, как при обычном запуске)
 import server  # noqa: E402

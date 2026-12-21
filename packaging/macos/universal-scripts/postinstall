@@ -1,6 +1,6 @@
 #!/bin/sh
 # Ставит в «Программы» версию под процессор этого Mac: Apple Silicon или Intel.
-SRC="/Library/Application Support/KStudio/.install"
+SRC="/Library/Application Support/SBStudio/.install"
 APP="/Applications/S.B.STUDIO.app"
 if [ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then A=arm64; else A=x86_64; fi
 [ -n "$KUL_FORCE_ARCH" ] && A="$KUL_FORCE_ARCH"
@@ -9,7 +9,6 @@ if [ ! -d "$SRC/$A/S.B.STUDIO.app" ]; then
   exit 1
 fi
 rm -rf "$APP"
-rm -rf "/Applications/Kul.PDF.STUDIO.app" "/Applications/K STUDIO.app"  # прежние названия программы
 /usr/bin/ditto "$SRC/$A/S.B.STUDIO.app" "$APP"
 rm -rf "$SRC"
 /usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true

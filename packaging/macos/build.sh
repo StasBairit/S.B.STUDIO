@@ -43,7 +43,7 @@ done
 iconutil -c icns build/icon.iconset -o assets/icon.icns
 
 echo "== PyInstaller"
-.venv/bin/python -m PyInstaller packaging/k-studio.spec --distpath dist --workpath build/pyi --noconfirm --log-level WARN
+.venv/bin/python -m PyInstaller packaging/sb-studio.spec --distpath dist --workpath build/pyi --noconfirm --log-level WARN
 APP="dist/S.B.STUDIO.app"
 
 if [ -n "${SIGN_ID:-}" ]; then
@@ -55,8 +55,8 @@ fi
 
 echo "== Установщик .pkg (в /Applications)"
 mkdir -p release
-PKG="release/KStudio-${VERSION}.pkg"
-pkgbuild --component "$APP" --install-location /Applications --identifier app.kulpdfstudio.editor --version "$VERSION" \
+PKG="release/SBStudio-${VERSION}.pkg"
+pkgbuild --component "$APP" --install-location /Applications --identifier app.sbstudio.editor --version "$VERSION" \
   ${PKG_SIGN_ID:+--sign "$PKG_SIGN_ID"} "$PKG"
 if [ -n "${NOTARY_PROFILE:-}" ]; then
   xcrun notarytool submit "$PKG" --keychain-profile "$NOTARY_PROFILE" --wait

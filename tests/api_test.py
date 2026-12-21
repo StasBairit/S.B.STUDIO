@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 FX = ROOT / "tests" / "fixtures"
 FONT = str(ROOT / "fonts" / "LiberationSans-Regular.ttf")
-TMP = Path(tempfile.mkdtemp(prefix="k-studio-api-"))
+TMP = Path(tempfile.mkdtemp(prefix="sb-studio-api-"))
 c = server.app.test_client()
 results = []
 

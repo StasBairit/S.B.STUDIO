@@ -10,7 +10,7 @@ S.B.STUDIO @VERSION@ — установочный диск
 СОСТАВ ДИСКА
 ------------
   linux/      пакеты для Linux (.deb, .rpm; архив .tar.xz)
-  windows/    установщик для Windows 10/11 (KStudio-@VERSION@-Setup.exe) — см. «Windows» ниже
+  windows/    установщик для Windows 10/11 (SBStudio-@VERSION@-Setup.exe) — см. «Windows» ниже
   macos/      установщик для любых Mac (Установить S.B.STUDIO.pkg) — см. «macOS» ниже
   install-linux.sh   установка на Linux одной командой
   install-windows.cmd  установка на Windows одной командой
@@ -24,9 +24,9 @@ LINUX
 РЕД ОС 8, ALT p11, Rocky/RHEL 9+, Fedora 36+. Нужна 64-битная система (x86_64).
 
   Установка:           sudo sh /media/…/install-linux.sh
-  Или вручную:         sudo apt install ./linux/k-studio_@VERSION@_amd64.deb
-  Удаление:            sudo apt remove k-studio
-  Запуск:              меню приложений → «S.B.STUDIO», или команда  k-studio  файл.pdf
+  Или вручную:         sudo apt install ./linux/sb-studio_@VERSION@_amd64.deb
+  Удаление:            sudo apt remove sb-studio
+  Запуск:              меню приложений → «S.B.STUDIO», или команда  sb-studio  файл.pdf
 
 Менеджер пакетов сам поставит нужное: распознавание текста (tesseract-ocr с русским языком)
 и системные библиотеки. Для этого на компьютере должен быть доступен репозиторий
@@ -36,11 +36,11 @@ LINUX
 
 WINDOWS 10/11 (64-бит)
 ----------------------
-  Обычная установка:   запустить KStudio-@VERSION@-Setup.exe
+  Обычная установка:   запустить SBStudio-@VERSION@-Setup.exe
   Тихая установка одной командой (от имени администратора, с проверкой после установки):
       install-windows.cmd
   Или вручную (GPO, SCCM, Intune, образ):
-      KStudio-@VERSION@-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS
+      SBStudio-@VERSION@-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS
   Сделать программой по умолчанию для PDF:  добавить  /TASKS="assoc"
   Удаление:  "C:\Program Files\S.B.STUDIO\unins000.exe" /VERYSILENT
 
@@ -66,9 +66,9 @@ Mac попросит подтвердить («Системные настрой
 ПРОВЕРКА ПОСЛЕ УСТАНОВКИ
 ------------------------
 Программа умеет проверять сама себя (без показа окна, ваши файлы не трогает):
-  Linux:    /opt/k-studio/KStudio --selftest
-  Windows:  "C:\Program Files\S.B.STUDIO\KStudio.exe" --selftest
-  macOS:    "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" --selftest
+  Linux:    /opt/sb-studio/SBStudio --selftest
+  Windows:  "C:\Program Files\S.B.STUDIO\SBStudio.exe" --selftest
+  macOS:    "/Applications/S.B.STUDIO.app/Contents/MacOS/SBStudio" --selftest
 В конце будет «ГОТОВО: все проверки пройдены» (код выхода 0) или список ошибок.
 Подлинность файлов диска:  sha256sum -c SHA256SUMS  (Linux)  или  shasum -a 256 -c SHA256SUMS  (macOS).
 Удобно запускать после развёртывания образа.
@@ -79,8 +79,8 @@ Mac попросит подтвердить («Системные настрой
 * Программа закрылась аварийно или выключили свет — при следующем запуске она предложит
   восстановить несохранённый документ (черновик сохраняется раз в минуту).
 * Журнал ошибок: меню «Справка → Папка журнала ошибок», или
-    Windows:  %LOCALAPPDATA%\KStudio\logs\k-studio.log
-    macOS:    ~/Library/Application Support/KStudio/logs/k-studio.log
-    Linux:    ~/.local/share/KStudio/logs/k-studio.log
+    Windows:  %LOCALAPPDATA%\SBStudio\logs\sb-studio.log
+    macOS:    ~/Library/Application Support/SBStudio/logs/sb-studio.log
+    Linux:    ~/.local/share/SBStudio/logs/sb-studio.log
   Этот файл нужно прислать в поддержку.
 * Если окно не открывается, программа покажет сообщение с причиной и путём к журналу.
