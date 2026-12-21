@@ -88,7 +88,7 @@ const TOOLS = {
   image: { label: "Вставить изображение", act: () => $("#fImg").click() },
   organize: { label: "Систематизация страниц", mode: true, tip: "Выделяйте страницы щелчком (Ctrl, Shift — несколько), перетаскивайте для смены порядка." },
   merge: { label: "Объединение PDF", act: () => $("#fMerge").click() },
-  office: { label: "Office / LibreOffice → PDF", act: () => $("#fOffice").click(), noDoc: true },
+  office: { label: "Word, Excel, PowerPoint → PDF", act: () => $("#fOffice").click(), noDoc: true },
   comment: { label: "Добавление комментариев", alias: "note" },
   note: { label: "Заметка", mode: true, tip: "Щёлкните по странице, чтобы оставить заметку." },
   highlight: { label: "Выделить маркером", mode: true, tip: "Проведите по тексту мышью — он подсветится." },
@@ -359,8 +359,11 @@ async function deskSaveDialog(name) {
 async function openPath(path, password = null) {
   try {
     toast("Открываю…");
-    loadDoc(await api("/api/open-path", { json: { path, password } }));
-    toast("Открыт: " + state.doc.name);
+    if (OFFICE_RE.test(path)) toast("Конвертирую в PDF…", false, 120000);
+    const r = await api("/api/open-path", { json: { path, password } });
+    loadDoc(r);
+    if (r.converted) setDirty(true);
+    toast("Открыт: " + state.doc.name + (r.via ? " (" + r.via + ")" : ""));
   } catch (e) {
     if (!e.data?.needPassword) return toast(e.message, true);
     $("#toast").className = "";
@@ -374,7 +377,10 @@ async function openPath(path, password = null) {
 }
 
 // ---------- открытие / сохранение / печать ----------
-const PDF_TYPES = [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }];
+const OFFICE_RE = /\.(docx?|docm|dotx?|dotm|rtf|odt|txt|xlsx?|xlsm|xltx?|xltm|ods|csv|pptx?|pptm|ppsx?|ppsm|potx?|potm|odp)$/i;
+const PDF_TYPES = [
+  { description: "PDF и Office", accept: { "application/pdf": [".pdf"], "application/octet-stream": [".docx", ".doc", ".rtf", ".odt", ".xlsx", ".xls", ".ods", ".csv", ".pptx", ".ppt", ".odp", ".txt"] } },
+];
 
 async function openDialog() {
   // можно выбрать сразу несколько файлов — каждый откроется в своей вкладке
@@ -404,7 +410,10 @@ async function openFile(file, handle = null, password = null) {
   if (password) fd.append("password", password);
   try {
     toast("Открываю…");
-    loadDoc(await api("/api/open", { method: "POST", body: fd }), handle);
+    if (OFFICE_RE.test(file.name)) toast("Конвертирую в PDF…", false, 120000);
+    const r = await api("/api/open", { method: "POST", body: fd });
+    loadDoc(r, r.converted ? null : handle);
+    if (r.converted) { setDirty(true); return toast("Открыт: " + state.doc.name + (r.via ? " (" + r.via + ")" : "")); }
     toast("Открыт: " + state.doc.name + (password ? " (пароль снят на время работы — при сохранении его можно поставить снова: «Защита паролем»)" : ""), false, password ? 6000 : 0);
   } catch (e) {
     if (!e.data?.needPassword) return toast(e.message, true);
@@ -649,14 +658,14 @@ async function mergeFiles(files, after = null) {
 
 async function officeFile(file) {
   if (!file) return;
-  if (!(await askDiscard("Открыть новый документ?"))) return;
   const fd = new FormData();
   fd.append("file", file);
   try {
-    toast("Конвертирую через LibreOffice…", false, 60000);
-    loadDoc(await api("/api/office", { method: "POST", body: fd }));
+    toast("Конвертирую в PDF…", false, 120000);
+    const r = await api("/api/office", { method: "POST", body: fd });
+    loadDoc(r);
     setDirty(true);
-    toast("Готово: " + state.doc.name);
+    toast("Готово: " + state.doc.name + (r.via ? " (" + r.via + ")" : ""));
   } catch (e) {
     toast(e.message, true);
   }
@@ -1615,8 +1624,27 @@ pages.addEventListener("dblclick", (e) => {
   const span = e.target.closest(".span");
   if (span && state.tool === "edittext") { e.preventDefault(); return editSpan(span); }
   const layer = e.target.closest(".layer");
+  if (layer && state.tool === "edittext") { e.preventDefault(); return editMissed(e, layer); }
   if (layer && state.tool === "select") { e.preventDefault(); clearSel(); editAt(e, layer); }
 });
+// строка скана, которую распознавание страницы пропустило: распознаём только её по месту щелчка
+async function editMissed(e, layer) {
+  const i = pageOf(layer);
+  if (!state.doc.pages[i].scan) return;
+  const [x, y] = layerPoint(e, layer);
+  const pg = layer.closest(".page"), doc = state.doc;
+  pg.classList.add("busy");
+  let r;
+  try {
+    r = await api(`/api/${doc.id}/ocr-at`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ page: i, x: x / state.zoom, y: y / state.zoom }) });
+  } catch (err) { return toast(err.message, true); } finally { pg.classList.remove("busy"); }
+  if (state.doc !== doc) return;
+  if (!r.item) return toast("Здесь не нашлось текста для правки.");
+  delete state.cache[`words:${i}:${state.ver}`];
+  await drawLayer(i);
+  editItem(i, r.item);
+}
 async function editSpan(span) {
   const i = pageOf(span);
   const res = await getLines(i);
@@ -2337,7 +2365,7 @@ $("#docTabs").addEventListener("click", (e) => {
 });
 $("#fMerge").addEventListener("change", (e) => { mergeFiles([...e.target.files]); e.target.value = ""; });
 $("#fInsert").addEventListener("change", (e) => { mergeFiles([...e.target.files], +e.target.dataset.after); e.target.value = ""; });
-$("#fOffice").addEventListener("change", (e) => { officeFile(e.target.files[0]); e.target.value = ""; });
+$("#fOffice").addEventListener("change", async (e) => { const fs = [...e.target.files]; e.target.value = ""; for (const f of fs) await officeFile(f); });
 $("#fImgs").addEventListener("change", (e) => { imagesToPdf([...e.target.files]); e.target.value = ""; });
 if (localStorage.getItem("spread")) document.body.classList.add("spread");
 $("#fImg").addEventListener("change", (e) => { imageFile(e.target.files[0]); e.target.value = ""; });
@@ -2394,9 +2422,9 @@ viewer.addEventListener("drop", async (e) => {
   viewer.classList.remove("drag");
   const files = [...e.dataTransfer.files];
   const pdfs = files.filter((f) => /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name));
-  const office = files.find((f) => /\.(docx?|odt|rtf|txt|xlsx?|ods|csv|pptx?|odp)$/i.test(f.name));
+  const office = files.filter((f) => OFFICE_RE.test(f.name));
   const img = files.find((f) => /^image\//.test(f.type));
-  if (!pdfs.length && office) return officeFile(office);
+  if (!pdfs.length && office.length) { for (const f of office) await (f.pywebviewFullPath ? openPath(f.pywebviewFullPath) : officeFile(f)); return; }
   if (!pdfs.length && img && state.doc) return imageFile(img);
   if (!pdfs.length && img) return imagesToPdf(files.filter((f) => /^image\//.test(f.type)));
   if (!pdfs.length) return toast("Это не PDF", true);

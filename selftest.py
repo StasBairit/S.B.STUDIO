@@ -43,7 +43,18 @@ def make_files(tmp):
     t = pymupdf.open()
     tp = t.new_page()
     tp.insert_font(fontname="F", fontfile=font)
-    tp.insert_text((72, 120), "Договор поставки 360 SFF", fontsize=20, fontname="F")
+    tp.insert_font(fontname="B", fontfile=str(server.BASE / "fonts" / "LiberationSerif-Bold.ttf"))
+    # шапка как в настоящем КП: мелкие реквизиты по краям, крупное жирное название по центру
+    tp.insert_text((62, 55), "КЫРГЫЗСКАЯ РЕСПУБЛИКА", fontsize=10, fontname="F")
+    tp.insert_text((440, 55), "КЫРГЫЗ РЕСПУБЛИКАСЫ", fontsize=10, fontname="F")
+    for x, cap in ((70, "Наименование организации:"), (450, "Мекемени аталышы:")):
+        tp.insert_text((x, 70), cap, fontsize=10, fontname="F")
+        tp.insert_text((x + 16, 85), "ОсОО", fontsize=10, fontname="F")
+        tp.insert_text((x + 43, 85), "«Компсервис»", fontsize=10, fontname="B")
+    tp.insert_text((268, 72), "ОсОО", fontsize=21, fontname="B")
+    tp.insert_text((244, 98), "«Компсервис»", fontsize=21, fontname="B")
+    tp.draw_rect(pymupdf.Rect(90, 111, 530, 113), color=(0, 0, 0), fill=(0, 0, 0))
+    tp.insert_text((72, 160), "Договор поставки 360 SFF", fontsize=20, fontname="F")
     s = pymupdf.open()
     sp = s.new_page()
     sp.insert_image(sp.rect, stream=tp.get_pixmap(dpi=200).tobytes("png"))
@@ -83,7 +94,8 @@ def run(window, tmp, src, scan):
            "getLines(0).then(r => { window.__lines = r.items.map(i => i.text); })")
         lines = wait_for("window.__lines", timeout) or []
         t_lines = time.time() - t0
-        k = next((n for n, t in enumerate(lines) if find in t), None)
+        exact = find.startswith("=")
+        k = next((n for n, t in enumerate(lines) if (t.strip() == find[1:] if exact else find in t)), None)
         if k is None:
             return False, "строка не найдена: " + " | ".join(lines)[:120]
         sel = f'.page-wrap[data-page="0"] .span[data-k="{k}"]'
@@ -115,7 +127,36 @@ def run(window, tmp, src, scan):
         js("fetch('/api/env').then(r=>r.json()).then(v=>window.__env=v)")
         env = wait_for("window.__env") or {}
         check("распознавание текста (Tesseract)", env.get("ocr"), env.get("ocrLang"))
-        check("Office → PDF (LibreOffice, необязательно)", True, "есть" if env.get("office") else "не установлен")
+        check("Word, Excel, PowerPoint → PDF", env.get("office"), env.get("officeVia"))
+        try:  # сам конвертер на этой системе: Word-файл с русским текстом и таблицей
+            import io as _io
+            import office2pdf
+            from docx import Document
+            dd = Document()
+            dd.add_paragraph("Коммерческое предложение")
+            dd.add_table(rows=1, cols=2).cell(0, 1).text = "9400"
+            bb = _io.BytesIO()
+            dd.save(bb)
+            t0 = time.time()
+            pdf, via = office2pdf.convert(bb.getvalue(), ".docx", server.find_soffice(), server.find_font)
+            txt = " ".join(pymupdf.open(stream=pdf, filetype="pdf")[0].get_text().split())
+            check("Word → PDF конвертируется", "Коммерческое предложение" in txt and "9400" in txt,
+                  f"{via}, {time.time() - t0:.1f} с")
+        except Exception as e:
+            check("Word → PDF конвертируется", False, repr(e)[:200])
+        if sys.platform.startswith("win"):  # скрипт для Microsoft Office: PowerShell его разбирает без ошибок
+            try:
+                import subprocess as sp
+                ps = tmp / "conv.ps1"
+                ps.write_text(office2pdf.PS, encoding="utf-8-sig")
+                r = sp.run(["powershell", "-NoProfile", "-Command",
+                            f"$e=$null; [System.Management.Automation.Language.Parser]::ParseFile('{ps}',[ref]$null,[ref]$e)"
+                            " | Out-Null; $e.Count"], capture_output=True, timeout=60, **office2pdf.NO_WINDOW)
+                check("скрипт Microsoft Office (Word/Excel/PowerPoint)", r.stdout.decode(errors="ignore").strip() == "0",
+                      ("Office установлен" if any(office2pdf.ms_office(k) for k in office2pdf.PROGID) else "Office не установлен")
+                      + " · " + r.stdout.decode(errors="ignore").strip()[:80])
+            except Exception as e:
+                check("скрипт Microsoft Office (Word/Excel/PowerPoint)", False, repr(e)[:200])
 
         js("openDialog()")
         check("Открыть файл", wait_for(f"state.doc && state.doc.name === {src.name!r}"), js("state.doc && state.doc.name"))
@@ -206,6 +247,31 @@ def run(window, tmp, src, scan):
             check("распознан текст скана", ok, text[:80] or (str(w)[:200] + " " + diag))
             ok, info = edit_text("Договор", "Договор поставки 999 ПРАВКА")
             check("правка текста на скане", ok, info)
+            # крупное название по центру шапки, между двумя мелкими строками на той же высоте
+            ok, info = edit_text("=«Компсервис»", "«Компсервис ПРАВКА»")
+            check("правка крупного текста по центру шапки скана", ok, info)
+            # строка, которую распознавание страницы пропустило: двойной щелчок распознаёт её по месту
+            js("window.__r=null; fetch(`/api/${state.doc.id}/ocr-at`, {method:'POST', headers:{'Content-Type':'application/json'},"
+               "body: JSON.stringify({page:0, x:290, y:64})}).then(r=>r.json()).then(v=>window.__r=v)")
+            r = wait_for("window.__r", 60) or {}
+            got = (r.get("item") or {}).get("text", "")
+            check("распознавание строки по щелчку (пропущенный текст)", got.replace(" ", "").upper() == "ОСОО", got or str(r)[:120])
+
+        # файл Word открывается обычным «Открыть» (как двойной щелчок по .docx) — сразу во вкладке как PDF
+        try:
+            from docx import Document
+            wd = Document()
+            wd.add_paragraph("Отчёт из Word для вкладки")
+            wpath = tmp / "отчёт.docx"
+            wd.save(wpath)
+            js(f"openPath({str(wpath)!r})")
+            ok = wait_for("state.doc && state.doc.name === 'отчёт.pdf'", 90)
+            js("window.__w=null; fetch(`/api/${state.doc.id}/words/0`).then(r=>r.json()).then(v=>window.__w=v)")
+            w = wait_for("window.__w", 30) or {}
+            txt = " ".join(i.get("text", "") for i in w.get("items", []))
+            check("Word (.docx) открывается через «Открыть»", ok and "Отчёт" in txt and "вкладки" in txt, txt[:60] or js("document.querySelector('#toast').textContent"))
+        except Exception as e:
+            check("Word (.docx) открывается через «Открыть»", False, repr(e)[:200])
 
         # восстановление после сбоя: подкладываем черновик «упавшего» запуска
         fake = tmp / "crash"
