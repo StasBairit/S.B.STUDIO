@@ -91,7 +91,7 @@ def print_pdf(data, printer, pages=None, copies=1, fit=True, title="Докуме
         return _win_print(data, printer, pages, copies, fit, title, output)
     if not shutil.which("lp"):
         raise RuntimeError("В системе не установлена служба печати CUPS (команда lp).")
-    fd, path = tempfile.mkstemp(prefix="k-studio-print-", suffix=".pdf")
+    fd, path = tempfile.mkstemp(prefix="sb-studio-print-", suffix=".pdf")
     with os.fdopen(fd, "wb") as f:
         f.write(data)
     cmd = ["lp", "-d", printer, "-n", str(copies), "-t", title]

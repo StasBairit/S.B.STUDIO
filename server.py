@@ -496,7 +496,7 @@ def ocr_page(page):
 
 def _tess_input(png):
     """Картинка для Tesseract во временном файле: чтение из stdin есть не во всех сборках (macOS)."""
-    fd, path = tempfile.mkstemp(suffix=".png", prefix="kulpdf-ocr-")
+    fd, path = tempfile.mkstemp(suffix=".png", prefix="sb-studio-ocr-")
     with os.fdopen(fd, "wb") as f:
         f.write(png)
     return path
@@ -871,7 +871,7 @@ def scan_skew(st, pno):
             # поворот картинки против часовой на best выпрямляет строки → текст наклонён по часовой на best
             ang = round(best, 2) if abs(best) >= 0.25 else 0.0
     except Exception:
-        logging.getLogger("k-studio").exception("наклон скана")
+        logging.getLogger("sb-studio").exception("наклон скана")
     cache[pno] = ang
     return ang
 
@@ -1138,7 +1138,7 @@ def api_write_file():
     return jsonify({"path": path, "name": Path(path).name})
 
 
-SELFTEST_PRINT = os.environ.get("KSTUDIO_SELFTEST") == "1"  # вывод в файл — только для самопроверки
+SELFTEST_PRINT = os.environ.get("SBSTUDIO_SELFTEST") == "1"  # вывод в файл — только для самопроверки
 
 
 @app.get("/api/printers")
@@ -1171,10 +1171,10 @@ def api_print(doc_id):
                                    fit=bool(j.get("fit", True)), title=st.get("name") or "Документ",
                                    output=j.get("output") if SELFTEST_PRINT else None)
         except Exception as e:
-            logging.getLogger("k-studio").exception("печать")
+            logging.getLogger("sb-studio").exception("печать")
             return jsonify({"error": f"Печать не удалась: {e}"}), 500
         return jsonify({"ok": True, **r})
-    out = Path(tempfile.gettempdir()) / f"k-studio-print-{doc_id}.pdf"
+    out = Path(tempfile.gettempdir()) / f"sb-studio-print-{doc_id}.pdf"
     out.write_bytes(pdf_bytes(st["doc"]))
     # открываем в системной программе просмотра — там обычное окно печати с выбором принтера
     if IS_WIN:

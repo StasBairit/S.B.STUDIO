@@ -32,22 +32,22 @@ jobs:
         run: |
           mkdir -p stage
           VER="${{ inputs.tag }}"; VER="${VER#v}"
-          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n k-studio-macos-15 -D dl-arm
-          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n k-studio-macos-15-intel -D dl-intel
+          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n sb-studio-macos-15 -D dl-arm
+          gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n sb-studio-macos-15-intel -D dl-intel
           cp dl-arm/*-arm64.pkg dl-intel/*-x86_64.pkg stage/
           ls -la stage
       - name: Общий установщик для любых Mac (сам выбирает Intel или Apple Silicon)
         run: |
           VER="${{ inputs.tag }}"; VER="${VER#v}"
-          R="root/Library/Application Support/KStudio/.install"
+          R="root/Library/Application Support/SBStudio/.install"
           for a in arm64 x86_64; do
-            pkgutil --expand-full "stage/KStudio-$VER-$a.pkg" "x-$a"
+            pkgutil --expand-full "stage/SBStudio-$VER-$a.pkg" "x-$a"
             mkdir -p "$R/$a"
             ditto "x-$a/Payload/S.B.STUDIO.app" "$R/$a/S.B.STUDIO.app"
-            file "$R/$a/S.B.STUDIO.app/Contents/MacOS/KStudio"
+            file "$R/$a/S.B.STUDIO.app/Contents/MacOS/SBStudio"
           done
           pkgbuild --root root --scripts packaging/macos/universal-scripts --install-location / \
-            --identifier app.kulpdfstudio.installer --version "$VER" component.pkg
+            --identifier app.sbstudio.installer --version "$VER" component.pkg
           # обёртка: без выбора диска/места установки, без вопроса про Rosetta, ставится сразу в систему
           cat > distribution.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
@@ -56,18 +56,18 @@ jobs:
             <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
             <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
             <choices-outline><line choice="app"/></choices-outline>
-            <choice id="app" visible="false" title="S.B.STUDIO"><pkg-ref id="app.kulpdfstudio.installer"/></choice>
-            <pkg-ref id="app.kulpdfstudio.installer" version="$VER" onConclusion="none">component.pkg</pkg-ref>
+            <choice id="app" visible="false" title="S.B.STUDIO"><pkg-ref id="app.sbstudio.installer"/></choice>
+            <pkg-ref id="app.sbstudio.installer" version="$VER" onConclusion="none">component.pkg</pkg-ref>
           </installer-gui-script>
           XML
           sed -i '' 's/^          //' distribution.xml
-          productbuild --distribution distribution.xml --package-path . "KStudio-$VER-macOS.pkg"
-          ls -la KStudio-*-macOS.pkg
+          productbuild --distribution distribution.xml --package-path . "SBStudio-$VER-macOS.pkg"
+          ls -la SBStudio-*-macOS.pkg
       - name: Подпись и нотаризация общего установщика (если заданы секреты)
         env:
           PKG_SIGN_ID: ${{ secrets.MAC_PKG_SIGN_ID }}
         run: |
-          VER="${{ inputs.tag }}"; VER="${VER#v}"; P="KStudio-$VER-macOS.pkg"
+          VER="${{ inputs.tag }}"; VER="${VER#v}"; P="SBStudio-$VER-macOS.pkg"
           if [ -z "$PKG_SIGN_ID" ]; then echo "Подпись выключена: нет MAC_PKG_SIGN_ID"; exit 0; fi
           productsign --sign "$PKG_SIGN_ID" --timestamp "$P" signed.pkg && mv signed.pkg "$P"
           pkgutil --check-signature "$P"
@@ -83,14 +83,14 @@ jobs:
         run: |
           VER="${{ inputs.tag }}"; VER="${VER#v}"
           sudo rm -rf "/Applications/S.B.STUDIO.app" "/Applications/K STUDIO.app" "/Applications/Kul.PDF.STUDIO.app"
-          sudo installer -pkg "KStudio-$VER-macOS.pkg" -target / | grep -v "Registering\|^#"
-          file "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" | tee arch.txt
+          sudo installer -pkg "SBStudio-$VER-macOS.pkg" -target / | grep -v "Registering\|^#"
+          file "/Applications/S.B.STUDIO.app/Contents/MacOS/SBStudio" | tee arch.txt
           grep -q "arm64" arch.txt
-          "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" --selftest
+          "/Applications/S.B.STUDIO.app/Contents/MacOS/SBStudio" --selftest
       - uses: actions/upload-artifact@v4
         with:
           name: mac-universal-pkg
-          path: KStudio-*-macOS.pkg
+          path: SBStudio-*-macOS.pkg
       - name: Убрать связку ключей
         if: always()
         run: packaging/macos/ci-keychain.sh cleanup
@@ -105,10 +105,10 @@ jobs:
           name: mac-universal-pkg
       - name: Проверка общего установщика на Intel
         run: |
-          sudo installer -pkg KStudio-*-macOS.pkg -target / | grep -v "Registering\|^#"
-          file "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" | tee arch.txt
+          sudo installer -pkg SBStudio-*-macOS.pkg -target / | grep -v "Registering\|^#"
+          file "/Applications/S.B.STUDIO.app/Contents/MacOS/SBStudio" | tee arch.txt
           grep -q "x86_64" arch.txt
-          "/Applications/S.B.STUDIO.app/Contents/MacOS/KStudio" --selftest
+          "/Applications/S.B.STUDIO.app/Contents/MacOS/SBStudio" --selftest
 
   publish:
     needs: [dmg, test-intel]
@@ -125,14 +125,14 @@ jobs:
         run: |
           VER="${{ inputs.tag }}"; VER="${VER#v}"
           rm -rf dmg && mkdir dmg
-          cp "KStudio-$VER-macOS.pkg" "dmg/Установить S.B.STUDIO.pkg"
+          cp "SBStudio-$VER-macOS.pkg" "dmg/Установить S.B.STUDIO.pkg"
           cp packaging/macos/ПРОЧТИТЕ.txt dmg/
-          hdiutil create -volname "S.B.STUDIO $VER" -srcfolder dmg -fs HFS+ -format UDZO -ov "KStudio-$VER-macOS.dmg"
-          hdiutil verify "KStudio-$VER-macOS.dmg"
+          hdiutil create -volname "S.B.STUDIO $VER" -srcfolder dmg -fs HFS+ -format UDZO -ov "SBStudio-$VER-macOS.dmg"
+          hdiutil verify "SBStudio-$VER-macOS.dmg"
           # пользователь сверяет: shasum -a 256 -c SHA256SUMS-macOS.txt
-          shasum -a 256 "KStudio-$VER-macOS.dmg" "KStudio-$VER-macOS.pkg" > SHA256SUMS-macOS.txt
+          shasum -a 256 "SBStudio-$VER-macOS.dmg" "SBStudio-$VER-macOS.pkg" > SHA256SUMS-macOS.txt
           cat SHA256SUMS-macOS.txt
-          gh release upload "${{ inputs.tag }}" "KStudio-$VER-macOS.dmg" "KStudio-$VER-macOS.pkg" SHA256SUMS-macOS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "${{ inputs.tag }}" "SBStudio-$VER-macOS.dmg" "SBStudio-$VER-macOS.pkg" SHA256SUMS-macOS.txt --repo "$GITHUB_REPOSITORY" --clobber
 
   other:
     needs: [dmg, test-intel]
@@ -151,7 +151,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for a in k-studio-windows k-studio-linux; do
+          for a in sb-studio-windows sb-studio-linux; do
             gh run download "${{ inputs.build_run }}" --repo "$GITHUB_REPOSITORY" -n "$a" -D release
           done
           ls -la release
@@ -166,5 +166,5 @@ jobs:
         run: |
           cd release
           gh release upload "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" --clobber \
-            *Setup.exe SHA256SUMS-windows.txt k-studio_*_amd64.deb k-studio-*.rpm k-studio-*-linux-x86_64.tar.xz \
-            SHA256SUMS-linux.txt KStudio-*.iso KStudio-*.iso.sha256
+            *Setup.exe SHA256SUMS-windows.txt sb-studio_*_amd64.deb sb-studio-*.rpm sb-studio-*-linux-x86_64.tar.xz \
+            SHA256SUMS-linux.txt SBStudio-*.iso SBStudio-*.iso.sha256

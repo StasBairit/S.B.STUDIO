@@ -1,4 +1,4 @@
-"""Самопроверка установленной программы: KStudio --selftest
+"""Самопроверка установленной программы: SBStudio --selftest
 
 Работает без показа окна. Системные окна «Открыть/Сохранить» подменяются — возвращают заранее
 заданные пути во временной папке. Печать не запускает внешнюю программу. Пользовательские файлы
@@ -349,7 +349,7 @@ def run(window, tmp, src, scan):
 
 
 def run_all():
-    tmp = Path(tempfile.mkdtemp(prefix="k-studio-selftest-"))
+    tmp = Path(tempfile.mkdtemp(prefix="sb-studio-selftest-"))
     print(f"S.B.STUDIO {server.VERSION} — самопроверка", flush=True)
     try:
         src, scan = make_files(tmp)

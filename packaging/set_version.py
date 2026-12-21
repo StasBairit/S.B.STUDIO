@@ -3,8 +3,8 @@
   python packaging/set_version.py            вывести текущую версию
   python packaging/set_version.py v1.2.0     записать версию (из тега: «v» в начале убирается)
 
-Из VERSION версию берут: окно «О программе» (server.py), свойства KStudio.exe и Info.plist
-(packaging/k-studio.spec), установщики Windows, macOS, Linux и ISO (скрипты в packaging/).
+Из VERSION версию берут: окно «О программе» (server.py), свойства SBStudio.exe и Info.plist
+(packaging/sb-studio.spec), установщики Windows, macOS, Linux и ISO (скрипты в packaging/).
 """
 import re
 import sys

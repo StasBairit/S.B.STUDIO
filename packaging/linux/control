@@ -1,7 +1,4 @@
-Package: k-studio
-Replaces: kul-pdf-studio
-Conflicts: kul-pdf-studio
-Provides: kul-pdf-studio
+Package: sb-studio
 Version: @VERSION@
 Section: office
 Priority: optional

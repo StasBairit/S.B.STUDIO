@@ -60,7 +60,7 @@ jobs:
           MAINTAINER: ${{ vars.MAINTAINER }}
       - uses: actions/upload-artifact@v4
         with:
-          name: k-studio-linux
+          name: sb-studio-linux
           path: release/*
 
   iso:
@@ -76,7 +76,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y xorriso
       - uses: actions/download-artifact@v4
         with:
-          pattern: k-studio-{linux,windows}
+          pattern: sb-studio-{linux,windows}
           path: release
           merge-multiple: true
       - name: Версия из тега
@@ -89,7 +89,7 @@ jobs:
           cd build/iso && sha256sum -c --quiet SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: k-studio-iso
+          name: sb-studio-iso
           path: |
             release/*.iso
             release/*.iso.sha256
@@ -118,16 +118,16 @@ jobs:
         run: cd release && sha256sum *.exe > SHA256SUMS-windows.txt && cat SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: k-studio-windows
+          name: sb-studio-windows
           path: release/*
       - name: Самопроверка собранной программы
         timeout-minutes: 6
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\KStudio\KStudio.exe" -ArgumentList "--selftest" -PassThru -NoNewWindow
+          $p = Start-Process -FilePath "dist\SBStudio\SBStudio.exe" -ArgumentList "--selftest" -PassThru -NoNewWindow
           $done = $p.WaitForExit(300000)
-          $d = Join-Path $env:LOCALAPPDATA "KStudio"
-          foreach ($f in "selftest.txt", "logs\k-studio.log") { if (Test-Path "$d\$f") { Write-Host "== $f"; Get-Content "$d\$f" -Tail 60 } }
+          $d = Join-Path $env:LOCALAPPDATA "SBStudio"
+          foreach ($f in "selftest.txt", "logs\sb-studio.log") { if (Test-Path "$d\$f") { Write-Host "== $f"; Get-Content "$d\$f" -Tail 60 } }
           if (-not $done) { $p.Kill(); Write-Host "Самопроверка не закончилась за 5 минут"; exit 1 }
           exit $p.ExitCode
 
@@ -181,11 +181,11 @@ jobs:
         run: cd release && shasum -a 256 *.pkg > "SHA256SUMS-$(uname -m).txt" && cat SHA256SUMS-*.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: k-studio-${{ matrix.os }}
+          name: sb-studio-${{ matrix.os }}
           path: release/*
       - name: Самопроверка собранной программы
         timeout-minutes: 6
-        run: '"dist/S.B.STUDIO.app/Contents/MacOS/KStudio" --selftest'
+        run: '"dist/S.B.STUDIO.app/Contents/MacOS/SBStudio" --selftest'
       - name: Убрать связку ключей
         if: always()
         run: packaging/macos/ci-keychain.sh cleanup

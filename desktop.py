@@ -4,9 +4,9 @@
   * окно приложения вместо браузера (системный движок: WebView2 / WebKit / Qt WebEngine);
   * сервер слушает только 127.0.0.1 на случайном порту и отвечает лишь своему окну (секретный токен);
   * «Открыть», «Сохранить», «Сохранить как» — системные окна, файл сохраняется на место;
-  * PDF можно передать при запуске: KStudio файл.pdf («Открыть с помощью…»);
+  * PDF можно передать при запуске: SBStudio файл.pdf («Открыть с помощью…»);
   * журнал ошибок и автосохранение черновиков: после сбоя документ можно восстановить;
-  * KStudio --selftest — самопроверка установленной программы (без показа окна).
+  * SBStudio --selftest — самопроверка установленной программы (без показа окна).
 """
 import json
 import logging
@@ -32,18 +32,18 @@ def data_dir():
         base = Path.home() / "Library/Application Support"
     else:
         base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    d = base / "KStudio"
+    d = base / "SBStudio"
     try:
         d.mkdir(parents=True, exist_ok=True)
     except OSError:  # домашняя папка недоступна для записи — работаем во временной
         import tempfile
-        d = Path(tempfile.gettempdir()) / f"KStudio-{os.getpid()}"
+        d = Path(tempfile.gettempdir()) / f"SBStudio-{os.getpid()}"
         d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 DATA = data_dir()
-LOG_FILE = DATA / "logs" / "k-studio.log"
+LOG_FILE = DATA / "logs" / "sb-studio.log"
 
 
 def setup_logging():
@@ -85,7 +85,7 @@ REC_DIR = REC_ROOT / f"{os.getpid()}-{int(time.time())}"
 os.environ["PDFSTUDIO_RECOVERY"] = str(REC_DIR)
 os.environ["PDFSTUDIO_TOKEN"] = secrets.token_urlsafe(32)
 if SELFTEST:
-    os.environ["KSTUDIO_SELFTEST"] = "1"
+    os.environ["SBSTUDIO_SELFTEST"] = "1"
 
 import webview  # noqa: E402
 from werkzeug.serving import make_server  # noqa: E402

@@ -27,7 +27,7 @@ if ($env:WIN_SIGN_PFX_B64) {
   if (-not $env:WIN_SIGN_PASSWORD) { throw "Задан WIN_SIGN_PFX_B64, но нет WIN_SIGN_PASSWORD" }
   $script:SignTool = Find-SignTool
   $tmpDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
-  $SignPfx = Join-Path $tmpDir "k-studio-sign.pfx"
+  $SignPfx = Join-Path $tmpDir "sb-studio-sign.pfx"
   [IO.File]::WriteAllBytes($SignPfx, [Convert]::FromBase64String($env:WIN_SIGN_PFX_B64))
   Write-Host "== Подпись кода включена ($script:SignTool)"
 } else {
@@ -75,11 +75,11 @@ if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Micr
 }
 
 Write-Host "== PyInstaller"
-.\.venv\Scripts\python -m PyInstaller packaging\k-studio.spec --distpath dist --workpath build\pyi --noconfirm --log-level WARN
+.\.venv\Scripts\python -m PyInstaller packaging\sb-studio.spec --distpath dist --workpath build\pyi --noconfirm --log-level WARN
 
 try {
-  # программу подписываем до упаковки: в установщик попадает уже подписанный KStudio.exe
-  Sign-File "dist\KStudio\KStudio.exe"
+  # программу подписываем до упаковки: в установщик попадает уже подписанный SBStudio.exe
+  Sign-File "dist\SBStudio\SBStudio.exe"
 
   Write-Host "== Установщик"
   New-Item -ItemType Directory -Force release | Out-Null
@@ -88,9 +88,9 @@ try {
     # Inno подписывает и установщик, и деинсталлятор (unins000.exe) — сам он вызовет эту команду
     $isccArgs += "/DSignCmd"
     # $q и $f подставляет сам Inno (кавычка и путь к файлу): кавычки внутри аргумента PowerShell 5 теряет
-    $isccArgs += '/Skstudio=$q' + $script:SignTool + '$q sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $q' + $SignPfx + '$q /p $q' + $env:WIN_SIGN_PASSWORD + '$q $f'
+    $isccArgs += '/Ssbstudio=$q' + $script:SignTool + '$q sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $q' + $SignPfx + '$q /p $q' + $env:WIN_SIGN_PASSWORD + '$q $f'
   }
-  iscc @isccArgs packaging\windows\k-studio.iss
+  iscc @isccArgs packaging\windows\sb-studio.iss
   if ($LASTEXITCODE -ne 0) { throw "Inno Setup завершился с ошибкой" }
   if ($SignPfx) {
     Get-ChildItem release\*Setup.exe | ForEach-Object {
